@@ -1,0 +1,19 @@
+{
+  "name": "स्वरवाणी — SwarVaani Voice Studio",
+  "short_name": "स्वरवाणी",
+  "description": "₹0 AI Text-to-Speech, 34 styled voice artists (narration, broadcast, friendly, news, podcast), cross-lingual voice cloning & unlimited multi-character scripts in 24 Indian languages.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFF9F3",
+  "theme_color": "#EA580C",
+  "lang": "hi",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>स्वरवाणी</title>
+  <meta name="description" content="स्वरवाणी — 24 भारतीय भाषाएँ" />
+  <meta name="theme-color" content="#EA580C" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <button type="button" class="brand" data-tab-target="studio">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+            <line x1="12" x2="12" y1="19" y2="22" />
+          </svg>
+        </span>
+        <span>
+          <span class="brand-title" data-i18n="brandTitle">स्वरवाणी</span>
+          <span class="brand-sub" data-i18n="brandSub">हर भारतीय भाषा, हर भावना को आवाज़</span>
+        </span>
+      </button>
+
+      <nav class="main-nav" role="tablist">
+        <button type="button" class="nav-tab active" role="tab" aria-selected="true" data-tab="studio" data-i18n="navStudio">स्टूडियो</button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="characters" data-i18n="navCharacters">34 कलाकार आवाज़ें</button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="cloning" data-i18n="navCloning">वॉइस क्लोनिंग</button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="languages" data-i18n="navLanguages">24 भाषाएँ</button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="problems" data-i18n="navProblems">समस्याएँ व गाइड</button>
+      </nav>
+
+      <div class="header-actions">
+        <label class="header-lang-wrap">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="2" y1="12" x2="22" y2="12" />
+            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+          </svg>
+          <select id="headerLangSelect" class="header-lang-select" aria-label="Language"></select>
+        </label>
+        <button type="button" id="openSettingsBtn" class="icon-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.66.08 1.24.47 1.51 1.07H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+          </svg>
+          <span class="btn-label" data-i18n="btnSettings">सेटिंग्स</span>
+        </button>
+        <button type="button" id="openExportBtn" class="icon-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" x2="12" y1="15" y2="3" />
+          </svg>
+          <span class="btn-label" data-i18n="btnMp3Api">ऑडियो / फ़ॉर्मेट</span>
+        </button>
+        <button type="button" id="themeToggle" class="icon-btn" aria-label="Theme">
+          <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: STUDIO -->
+    <section id="tab-studio" class="tab-panel active" role="tabpanel">
+      <div class="hero-strip">
+        <div>
+          <h1 data-i18n="heroTitle"></h1>
+          <p data-i18n="heroSub"></p>
+        </div>
+        <div class="status-summary" id="voiceSummaryBadge">
+          <span class="status-dot" id="voiceSummaryDot"></span>
+          <span id="voiceSummaryText">…</span>
+        </div>
+      </div>
+
+      <div class="studio-grid">
+        <div>
+          <div class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title" data-i18n="panelEditor"></h2>
+              <div style="display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
+                <span class="unlimited-badge" data-i18n="badgeUnlimited"></span>
+                <span class="engine-badge" id="activeCharBadge"></span>
+                <span class="engine-badge" id="engineBadge" data-i18n="badgeBrowser"></span>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div class="lang-bar" id="quickLangBar" style="display:none;"></div>
+
+              <div id="emotionToolbar"></div>
+
+              <div class="detect-banner" id="detectBanner">
+                <span id="detectBannerText"></span>
+                <button type="button" id="detectSwitchBtn" data-i18n="lblSwitchLang"></button>
+              </div>
+
+              <label for="scriptInput" class="sr-only">Script</label>
+              <textarea id="scriptInput" class="text-editor" data-i18n-placeholder="scriptPlaceholder"></textarea>
+
+              <div class="editor-meta">
+                <div class="stats-row">
+                  <span id="charCount">0</span>
+                  <span id="wordCount">0</span>
+                  <span id="speakerCountBadge" style="font-weight:700; color:var(--primary);">0</span>
+                  <span id="segmentCount">0</span>
+                  <span id="estDuration">0:00</span>
+                </div>
+                <div class="editor-tools">
+                  <label class="btn-ghost" style="cursor:pointer;">
+                    <span data-i18n="btnUploadTxt"></span>
+                    <input type="file" id="scriptFileInput" accept=".txt,text/plain" hidden />
+                  </label>
+                  <button type="button" class="btn-ghost" id="btnAddCharacterLine" data-i18n="btnAddChar"></button>
+                  <button type="button" class="btn-ghost" id="btnChatGptGuide" data-i18n="btnChatGpt" style="border-color:var(--primary); color:var(--primary); font-weight:600;"></button>
+                  <button type="button" class="btn-ghost" id="btnCopySsml" data-i18n="btnCopySsml"></button>
+                  <button type="button" class="btn-ghost" id="btnCopy" data-i18n="btnCopy"></button>
+                  <button type="button" class="btn-ghost" id="btnDownloadTxt" data-i18n="btnSaveTxt"></button>
+                  <button type="button" class="btn-ghost" id="btnClear" data-i18n="btnClear"></button>
+                </div>
+              </div>
+
+              <div id="chatGptDrawer" class="option-box" style="display:none; margin-top:0.6rem; border-color:var(--primary);">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.35rem;">
+                  <strong style="font-size:0.86rem;" data-i18n="chatGptTitle"></strong>
+                  <button type="button" class="btn-primary" id="btnCopyGptPrompt" style="padding:0.3rem 0.7rem; font-size:0.75rem;" data-i18n="btnCopyGpt"></button>
+                </div>
+                <p style="margin:0 0 0.45rem; font-size:0.78rem; color:var(--text-muted);" data-i18n="chatGptDesc"></p>
+                <div class="script-quote" id="gptPromptPreview" style="font-size:0.76rem; margin:0;"></div>
+              </div>
+
+              <div class="presets-row">
+                <span class="presets-label" data-i18n="demoLabel"></span>
+                <button type="button" class="preset-btn" data-preset="fourchar" data-i18n="presetFourchar"></button>
+                <button type="button" class="preset-btn" data-preset="drama" data-i18n="presetDrama"></button>
+                <button type="button" class="preset-btn" data-preset="story" data-i18n="presetStory"></button>
+                <button type="button" class="preset-btn" data-preset="youtube" data-i18n="presetYoutube"></button>
+                <button type="button" class="preset-btn" data-preset="horror" data-i18n="presetHorror"></button>
+                <button type="button" class="preset-btn" data-preset="news" data-i18n="presetNews"></button>
+              </div>
+
+              <div class="reader-box" id="readerBox" aria-live="polite"></div>
+            </div>
+          </div>
+
+          <div class="player-bar">
+            <div>
+              <div class="canvas-label-row">
+                <span data-i18n="contourTitle"></span>
+                <span id="contourHint" data-i18n="contourHint"></span>
+              </div>
+              <canvas id="contourCanvas" width="800" height="76"></canvas>
+            </div>
+            <div>
+              <div class="canvas-label-row">
+                <span data-i18n="waveformTitle"></span>
+                <span id="activeEmotionLabel" data-i18n="normalLabel"></span>
+              </div>
+              <canvas id="waveform" width="800" height="50"></canvas>
+            </div>
+            <div class="progress-line"><div class="progress-fill" id="progressFill"></div></div>
+            <div class="transport-controls">
+              <div class="transport-buttons">
+                <button type="button" class="btn-primary" id="btnPlay">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3" /></svg>
+                  <span id="playBtnLabel" data-i18n="btnPlay"></span>
+                </button>
+                <button type="button" class="btn-secondary" id="btnPause" disabled><span id="pauseBtnLabel" data-i18n="btnPause"></span></button>
+                <button type="button" class="btn-secondary" id="btnStop" disabled data-i18n="btnStop"></button>
+                <button type="button" class="btn-secondary" id="btnTestAudio" data-i18n="btnSpeakerTest"></button>
+                <button type="button" class="btn-secondary" id="btnSaveHistory" data-i18n="btnSaveScript"></button>
+              </div>
+              <span class="player-status" id="playerStatus" data-i18n="statusReady"></span>
+            </div>
+          </div>
+
+          <div class="panel casting-panel" id="castingPanel">
+            <div class="panel-header">
+              <h2 class="panel-title"><span data-i18n="castTitle"></span> (<span id="castBoardCount">0</span> <span data-i18n="castDetected"></span>)</h2>
+              <div class="casting-toolbar">
+                <div class="rhythm-toggle" role="group">
+                  <button type="button" class="rhythm-btn active" id="btnRhythmDistinct" data-i18n="rhythmDistinct"></button>
+                  <button type="button" class="rhythm-btn" id="btnRhythmSame" data-i18n="rhythmSame"></button>
+                </div>
+                <button type="button" class="btn-ghost" id="btnAutoCast" data-i18n="btnAutoCast"></button>
+              </div>
+            </div>
+            <div class="panel-body">
+              <p style="margin:0 0 0.75rem; font-size:0.8rem; color:var(--text-muted);" data-i18n="castHint"></p>
+              <div class="cast-grid" id="castGrid"></div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="panel" id="settingsPanel">
+          <div class="panel-header">
+            <h2 class="panel-title" data-i18n="sidebarTitle"></h2>
+            <button type="button" class="btn-ghost" id="btnRefreshVoices" data-i18n="btnRefresh"></button>
+          </div>
+          <div class="panel-body">
+            <div class="settings-sec-title" data-i18n="setSecVoice"></div>
+            <div class="control-group">
+              <label class="control-label" for="languageSelect">
+                <span data-i18n="lblLanguage"></span>
+                <span class="control-value" id="langCodeDisplay">hi-IN</span>
+              </label>
+              <select id="languageSelect" class="select-input"></select>
+            </div>
+
+            <div class="control-group">
+              <label class="control-label" for="characterSelect">
+                <span data-i18n="lblCharacter"></span>
+                <span class="control-value" id="charCountLabel">34</span>
+              </label>
+              <select id="characterSelect" class="select-input"></select>
+              <div class="voice-notice" id="charNotice"></div>
+            </div>
+
+            <div class="control-group">
+              <label class="control-label" for="voiceSelect">
+                <span data-i18n="lblDeviceVoice"></span>
+                <span class="control-value" id="voiceCountForLang">0</span>
+              </label>
+              <select id="voiceSelect" class="select-input"></select>
+              <div class="voice-notice" id="voiceNotice"></div>
+            </div>
+
+            <hr class="divider" />
+
+            <div class="settings-sec-title" data-i18n="setSecStyle"></div>
+            <div class="style-grid" id="deliveryStyleGrid" style="margin-bottom:0.85rem;">
+              <button type="button" class="style-pill" data-style="story" data-i18n="styleStory"></button>
+              <button type="button" class="style-pill" data-style="reels" data-i18n="styleReels"></button>
+              <button type="button" class="style-pill" data-style="news" data-i18n="styleNews"></button>
+              <button type="button" class="style-pill" data-style="drama" data-i18n="styleDrama"></button>
+            </div>
+
+            <div class="settings-sec-title" data-i18n="setSecFine"></div>
+            <div class="control-group">
+              <label class="control-label" for="rateSlider"><span data-i18n="lblRate"></span><span class="control-value" id="rateValue">1.00×</span></label>
+              <input id="rateSlider" class="range-input" type="range" min="0.5" max="2" step="0.01" value="1" />
+              <div class="quick-seg" data-target="rateSlider">
+                <button type="button" class="seg-btn" data-val="0.8" data-i18n="segSlow"></button>
+                <button type="button" class="seg-btn active" data-val="1" data-i18n="segNormal"></button>
+                <button type="button" class="seg-btn" data-val="1.25" data-i18n="segFast"></button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label class="control-label" for="pitchSlider"><span data-i18n="lblPitch"></span><span class="control-value" id="pitchValue">1.00</span></label>
+              <input id="pitchSlider" class="range-input" type="range" min="0.5" max="1.6" step="0.01" value="1" />
+              <div class="quick-seg" data-target="pitchSlider">
+                <button type="button" class="seg-btn" data-val="0.8" data-i18n="segDeep"></button>
+                <button type="button" class="seg-btn active" data-val="1" data-i18n="segNormal"></button>
+                <button type="button" class="seg-btn" data-val="1.25" data-i18n="segHigh"></button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label class="control-label" for="exprSlider"><span data-i18n="lblExpression"></span><span class="control-value" id="exprValue">100%</span></label>
+              <input id="exprSlider" class="range-input" type="range" min="0" max="1.5" step="0.05" value="1" />
+            </div>
+
+            <div class="control-group">
+              <label class="control-label" for="volumeSlider"><span data-i18n="lblVolume"></span><span class="control-value" id="volumeValue">100%</span></label>
+              <input id="volumeSlider" class="range-input" type="range" min="0" max="1" step="0.05" value="1" />
+            </div>
+
+            <div class="control-group">
+              <label class="control-label" for="pauseSlider"><span data-i18n="lblPause"></span><span class="control-value" id="pauseValue">0.25s</span></label>
+              <input id="pauseSlider" class="range-input" type="range" min="0" max="1.5" step="0.05" value="0.25" />
+            </div>
+
+            <hr class="divider" />
+
+            <div class="settings-sec-title" data-i18n="setSecSmart"></div>
+            <div class="setting-toggle-list" style="margin-bottom:0.85rem;">
+              <label class="setting-toggle"><input type="checkbox" id="optAutoExpr" checked /><span data-i18n="optAutoExpr"></span></label>
+              <label class="setting-toggle"><input type="checkbox" id="optCommaPause" checked /><span data-i18n="optCommaPause"></span></label>
+              <label class="setting-toggle"><input type="checkbox" id="optAutoScroll" checked /><span data-i18n="optAutoScroll"></span></label>
+              <label class="setting-toggle"><input type="checkbox" id="optSmartNumbers" checked /><span data-i18n="optSmartNumbers"></span></label>
+              <label class="setting-toggle"><input type="checkbox" id="optAutoSave" checked /><span data-i18n="optAutoSave"></span></label>
+            </div>
+
+            <hr class="divider" />
+
+            <div class="settings-sec-title" data-i18n="setSecOutput"></div>
+            <div class="control-group" style="margin-bottom:0.6rem;">
+              <label class="control-label" for="quickFormatSelect"><span data-i18n="lblQuickFmt"></span></label>
+              <select id="quickFormatSelect" class="select-input">
+                <option value="mp3">MP3</option>
+                <option value="wav">WAV</option>
+                <option value="ogg">OGG</option>
+                <option value="m4a">M4A</option>
+                <option value="webm">WebM</option>
+              </select>
+            </div>
+
+            <button type="button" class="btn-secondary" style="width:100%;" id="btnResetSettings" data-i18n="btnReset"></button>
+            <button type="button" class="btn-primary" style="width:100%; margin-top:0.5rem;" id="btnOpenMp3Card" data-i18n="btnOpenMp3"></button>
+          </div>
+        </aside>
+      </div>
+
+      <div class="panel" style="margin-top:1.15rem;">
+        <div class="panel-header">
+          <h2 class="panel-title" data-i18n="historyTitle"></h2>
+          <button type="button" class="btn-ghost" id="btnClearHistory" data-i18n="btnClearAll"></button>
+        </div>
+        <div class="panel-body">
+          <div class="history-list" id="historyList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 22 CHARACTERS -->
+    <section id="tab-characters" class="tab-panel" role="tabpanel">
+      <div class="hero-strip">
+        <div>
+          <h1 data-i18n="charTabTitle"></h1>
+          <p><span data-i18n="charTabSub"></span> <strong id="charTabLangName"></strong></p>
+        </div>
+      </div>
+      <div class="filter-toolbar">
+        <input type="search" id="charSearch" class="text-input search-box" data-i18n-placeholder="charSearchPlaceholder" />
+        <div class="region-pills" id="charCategoryPills">
+          <button type="button" class="lang-chip active" data-cat="all" data-i18n="catAll"></button>
+          <button type="button" class="lang-chip" data-cat="पुरुष" data-i18n="catMale"></button>
+          <button type="button" class="lang-chip" data-cat="महिला" data-i18n="catFemale"></button>
+          <button type="button" class="lang-chip" data-cat="युवा" data-i18n="catYoung"></button>
+          <button type="button" class="lang-chip" data-cat="वयस्क" data-i18n="catAdult"></button>
+          <button type="button" class="lang-chip" data-cat="वरिष्ठ" data-i18n="catSenior"></button>
+        </div>
+      </div>
+      <div class="card-grid" id="charGrid"></div>
+    </section>
+
+    <!-- TAB 3: CLONING -->
+    <section id="tab-cloning" class="tab-panel" role="tabpanel">
+      <div class="hero-strip">
+        <div>
+          <h1 data-i18n="cloneTitle"></h1>
+          <p data-i18n="cloneSub"></p>
+        </div>
+      </div>
+      <div class="clone-grid">
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title" data-i18n="cloneStep1"></h2>
+            <span class="badge-small badge-native" id="recStatusBadge">●</span>
+          </div>
+          <div class="panel-body" style="display:flex; flex-direction:column; gap:0.85rem;">
+            <div class="control-group" style="margin:0;">
+              <label class="control-label" for="cloneNameInput"><span data-i18n="cloneNameLabel"></span></label>
+              <input id="cloneNameInput" class="text-input" data-i18n-placeholder="cloneNamePlaceholder" />
+            </div>
+            <div class="consent-row" style="padding:0.55rem 0.7rem; background:var(--bg-soft); border:1px solid var(--border); border-radius:var(--radius-sm);">
+              <input type="checkbox" id="consentCheck" style="margin-top:0.2rem;" />
+              <label for="consentCheck" data-i18n="cloneConsent"></label>
+            </div>
+            <div class="consent-row" style="padding:0.55rem 0.7rem; background:var(--bg-soft); border:1px solid var(--primary); border-radius:var(--radius-sm);">
+              <input type="checkbox" id="cloneAutoCleanCheck" checked style="margin-top:0.2rem;" />
+              <label for="cloneAutoCleanCheck" style="font-weight:600; color:var(--text);" data-i18n="cloneAutoClean"></label>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:0.65rem;">
+              <div class="control-group" style="margin:0;">
+                <label class="control-label" for="cloneScriptLang"><span data-i18n="cloneSourceLangLabel"></span></label>
+                <select id="cloneScriptLang" class="select-input"></select>
+              </div>
+              <div class="control-group" style="margin:0;">
+                <label class="control-label" for="cloneTargetLang"><span data-i18n="cloneTargetLangLabel"></span></label>
+                <select id="cloneTargetLang" class="select-input"></select>
+              </div>
+            </div>
+            <div class="voice-notice good" id="cloneCrossNote" style="margin:0;"></div>
+            <div class="control-group" style="margin:0;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.35rem;">
+                <label class="control-label" style="margin:0;"><span data-i18n="cloneScriptLabel"></span></label>
+                <button type="button" class="btn-ghost" id="btnNextCloneScript" data-i18n="btnNextCloneScript" style="font-size:0.74rem; padding:0.2rem 0.55rem;"></button>
+              </div>
+              <div class="script-quote" id="cloneScriptText" style="margin-bottom:0.25rem;"></div>
+              <div id="cloneScriptMeta" style="font-size:0.73rem; color:var(--primary); font-weight:600;"></div>
+            </div>
+            <div>
+              <div class="canvas-label-row">
+                <span id="recTargetText" data-i18n="cloneTargetLabel"></span>
+                <span id="recTimer" style="font-family:var(--font-mono); font-weight:700; color:var(--primary);">00:00</span>
+              </div>
+              <div class="progress-line" style="margin-bottom:0.45rem;"><div class="progress-fill" id="recTargetBar" style="width:0%;"></div></div>
+              <canvas id="micCanvas" width="600" height="68"></canvas>
+            </div>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+              <button type="button" class="btn-primary" id="btnStartRec" data-i18n="btnStartRec"></button>
+              <button type="button" class="btn-danger" id="btnStopRec" disabled data-i18n="btnStopRec"></button>
+              <label class="btn-secondary" style="cursor:pointer;">
+                <span data-i18n="btnChooseAudio"></span>
+                <input type="file" id="cloneFileInput" accept="audio/*" hidden />
+              </label>
+            </div>
+            <div class="voice-notice good" data-i18n="cloneMicHint"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title" data-i18n="cloneStep2"></h2>
+            <span class="control-value" id="savedSampleCount">0</span>
+          </div>
+          <div class="panel-body" style="display:flex; flex-direction:column; gap:0.85rem;">
+            <div id="cloneSamplesList" style="display:flex; flex-direction:column; gap:0.75rem;"></div>
+            <div class="option-box" style="margin-top:0.25rem;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.35rem;">
+                <h3 style="margin:0;"><span data-i18n="cloneOpenSourceTitle"></span></h3>
+                <button type="button" class="btn-secondary" id="btnCopyColabCode" style="padding:0.25rem 0.6rem; font-size:0.74rem;" data-i18n="btnCopyColab"></button>
+              </div>
+              <p style="margin:0 0 0.45rem;" data-i18n="cloneOpenSourceDesc"></p>
+              <pre style="margin:0; padding:0.65rem; border-radius:6px; background:var(--bg); border:1px solid var(--border); font-size:0.7rem; overflow-x:auto; color:var(--text-muted);" id="colabCodeBlock">!pip install -q git+https://github.com/ai4bharat/IndicF5.git soundfile
+import soundfile as sf
+from transformers import AutoModel
+model = AutoModel.from_pretrained("ai4bharat/IndicF5", trust_remote_code=True)
+audio = model("नमस्ते, यह मेरी क्लोन आवाज़ है।", ref_audio_path="clean_voice.wav", ref_text="...")
+sf.write("output.wav", audio, 24000)</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: 24 LANGUAGES -->
+    <section id="tab-languages" class="tab-panel" role="tabpanel">
+      <div class="hero-strip">
+        <div>
+          <h1 data-i18n="langTabTitle"></h1>
+          <p data-i18n="langTabSub"></p>
+        </div>
+      </div>
+      <div class="filter-toolbar">
+        <input type="search" id="langSearch" class="text-input search-box" data-i18n-placeholder="langSearchPlaceholder" />
+        <div class="region-pills" id="regionPills">
+          <button type="button" class="lang-chip active" data-region="all" data-i18n="regionAll"></button>
+          <button type="button" class="lang-chip" data-region="major" data-i18n="regMajor"></button>
+          <button type="button" class="lang-chip" data-region="north" data-i18n="regNorth"></button>
+          <button type="button" class="lang-chip" data-region="west" data-i18n="regWest"></button>
+          <button type="button" class="lang-chip" data-region="south" data-i18n="regSouth"></button>
+          <button type="button" class="lang-chip" data-region="east" data-i18n="regEast"></button>
+          <button type="button" class="lang-chip" data-region="classical" data-i18n="regClassical"></button>
+        </div>
+      </div>
+      <div class="card-grid" id="languageGrid"></div>
+    </section>
+
+    <!-- TAB 5: PROBLEMS & DIAGNOSTICS -->
+    <section id="tab-problems" class="tab-panel" role="tabpanel">
+      <div class="hero-strip">
+        <div>
+          <h1 data-i18n="probTabTitle"></h1>
+          <p data-i18n="probTabSub"></p>
+        </div>
+        <button type="button" class="btn-primary" id="btnRunDiagnostics" data-i18n="btnRunDiag"></button>
+      </div>
+      <div class="panel" style="margin-bottom:1.15rem;">
+        <div class="panel-header">
+          <h2 class="panel-title" data-i18n="diagHeader"></h2>
+          <span class="badge-small badge-native" id="diagStatusTag">●</span>
+        </div>
+        <div class="panel-body">
+          <div class="diag-grid" id="diagnosticsGrid"></div>
+        </div>
+      </div>
+      <div class="filter-toolbar">
+        <input type="search" id="problemSearch" class="text-input search-box" data-i18n-placeholder="probSearchPlaceholder" />
+      </div>
+      <div class="problem-list" id="problemsList"></div>
+      <h2 style="margin:1.5rem 0 0.75rem; font-size:1.1rem;" data-i18n="costTitle"></h2>
+      <div class="cost-table-wrap">
+        <table class="cost-table">
+          <thead>
+            <tr>
+              <th data-i18n="tblStage"></th>
+              <th data-i18n="tblTech"></th>
+              <th data-i18n="tblVoices"></th>
+              <th data-i18n="tblClone"></th>
+              <th data-i18n="tblCost"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><strong data-i18n="row1Stage"></strong></td><td data-i18n="row1Tech"></td><td data-i18n="row1Voices"></td><td data-i18n="row1Clone"></td><td><strong data-i18n="row1Cost"></strong></td></tr>
+            <tr><td><strong data-i18n="row2Stage"></strong></td><td data-i18n="row2Tech"></td><td data-i18n="row2Voices"></td><td data-i18n="row2Clone"></td><td><strong data-i18n="row2Cost"></strong></td></tr>
+            <tr><td><strong data-i18n="row3Stage"></strong></td><td data-i18n="row3Tech"></td><td data-i18n="row3Voices"></td><td data-i18n="row3Clone"></td><td data-i18n="row3Cost"></td></tr>
+            <tr><td><strong data-i18n="row4Stage"></strong></td><td data-i18n="row4Tech"></td><td data-i18n="row4Voices"></td><td data-i18n="row4Clone"></td><td data-i18n="row4Cost"></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" data-i18n="footerText"></footer>
+
+  <!-- EXPORT & CONVERTER MODAL -->
+  <div class="modal-backdrop" id="exportModal" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="exportModalTitle" data-i18n="modalTitle"></h2>
+        <button type="button" class="btn-ghost" id="closeExportBtn" data-i18n="btnClose"></button>
+      </div>
+      <div class="modal-body">
+        <div class="option-box">
+          <h3><span data-i18n="modalFormatTitle"></span></h3>
+          <div class="control-group" style="margin-bottom:0.35rem;">
+            <select id="exportFormatSelect" class="select-input">
+              <option value="mp3">MP3</option>
+              <option value="wav">WAV</option>
+              <option value="ogg">OGG</option>
+              <option value="m4a">M4A</option>
+              <option value="webm">WebM</option>
+            </select>
+          </div>
+          <p style="margin:0; font-size:0.78rem;" data-i18n="modalFormatHint"></p>
+        </div>
+
+        <div class="option-box">
+          <h3><span data-i18n="modalConvTitle"></span></h3>
+          <p data-i18n="modalConvDesc"></p>
+          <label class="btn-secondary" style="cursor:pointer; display:inline-flex;">
+            <span data-i18n="modalConvBtn"></span>
+            <input type="file" id="converterFileInput" accept="audio/*" hidden />
+          </label>
+          <div id="converterStatus" style="font-size:0.76rem; color:var(--text-muted); margin-top:0.4rem;"></div>
+        </div>
+
+        <div class="option-box">
+          <h3><span data-i18n="modalRecTitle"></span></h3>
+          <button type="button" class="btn-secondary" id="btnRecordTab" data-i18n="btnRecordTab"></button>
+        </div>
+
+        <div class="option-box">
+          <h3><span data-i18n="modalEngineTitle"></span></h3>
+          <div class="control-group" style="margin-bottom:0.55rem;">
+            <select id="apiProvider" class="select-input">
+              <option value="browser" data-i18n="optBrowser"></option>
+              <option value="edgetts" data-i18n="optEdgeTts"></option>
+              <option value="openai" data-i18n="optOpenAi"></option>
+              <option value="elevenlabs" data-i18n="optEleven"></option>
+            </select>
+          </div>
+          <div class="control-group" style="margin-bottom:0.55rem; display:none;" id="serverUrlWrap">
+            <input type="text" id="serverUrlInput" class="text-input" placeholder="http://localhost:8000" value="http://localhost:8000" />
+            <div style="font-size:0.72rem; color:var(--text-muted); margin-top:0.25rem;" data-i18n="serverUrlHint"></div>
+          </div>
+          <div class="control-group" style="margin-bottom:0.55rem;" id="apiKeyWrap">
+            <input type="password" id="apiKeyInput" class="text-input" data-i18n-placeholder="apiKeyPlaceholder" autocomplete="off" />
+          </div>
+          <div class="control-group" style="margin-bottom:0.55rem;" id="apiVoiceWrap">
+            <input type="text" id="apiVoiceId" class="text-input" data-i18n-placeholder="apiVoicePlaceholder" />
+          </div>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <button type="button" class="btn-primary" id="btnSaveApi" data-i18n="btnSave"></button>
+            <button type="button" class="btn-secondary" id="btnUseBrowserEngine" data-i18n="btnUseBrowser"></button>
+            <button type="button" class="btn-ghost" id="btnClearApi" data-i18n="btnRemoveKey"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="i18n.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
