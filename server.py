@@ -42,6 +42,7 @@ import time
 import urllib.parse
 
 import ai_engine
+import auth_db
 
 # Optional edge-tts for legacy /tts endpoint
 edge_tts = ai_engine.edge_tts
@@ -58,6 +59,7 @@ MIME_MAP = {
 }
 
 API_KEY = os.environ.get("SWARVAANI_API_KEY", "").strip()
+REQUIRE_USER_AUTH = os.environ.get("SWARVAANI_REQUIRE_AUTH", "0").strip() in ("1", "true", "yes")
 CORS_ORIGINS_RAW = os.environ.get("SWARVAANI_CORS_ORIGINS", "*").strip()
 CORS_ALLOWLIST = [o.strip() for o in CORS_ORIGINS_RAW.split(",") if o.strip()]
 RATE_LIMIT_PER_MIN = max(0, int(os.environ.get("SWARVAANI_RATE_LIMIT", "60")))
@@ -66,6 +68,7 @@ CHUNK_CHARS = max(300, int(os.environ.get("SWARVAANI_CHUNK_CHARS", "1800")))
 MAX_BODY_BYTES = max(2 * 1024 * 1024, 30 * 1024 * 1024)  # allow up to 30 MB for voice-clone audio upload
 
 PROFILE_STORE = ai_engine.ProfileStore()
+AUTH_DB = auth_db.AuthDB()
 
 _rate_lock = threading.Lock()
 _rate_hits: dict[str, deque[float]] = defaultdict(deque)
@@ -246,7 +249,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", origin)
         if origin != "*":
             self.send_header("Vary", "Origin")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-API-Key, Authorization")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-API-Key, Authorization, X-Session-Token")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Expose-Headers", "Content-Disposition, X-SwarVaani-Duration-Ms, X-SwarVaani-Chunks, X-SwarVaani-Fallback, X-SwarVaani-Warning, Retry-After")
 
@@ -314,11 +317,23 @@ class Handler(BaseHTTPRequestHandler):
         self._cors()
         self.end_headers()
 
+    def _get_session_token(self) -> str:
+        tok = (self.headers.get("X-Session-Token") or "").strip()
+        if not tok:
+            auth = (self.headers.get("Authorization") or "").strip()
+            if auth.lower().startswith("bearer "):
+                tok = auth[7:].strip()
+        return tok
+
+    def _current_user(self) -> dict | None:
+        return AUTH_DB.get_user_by_token(self._get_session_token())
+
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path
 
         if path == "/health":
             caps = ai_engine.get_capabilities()
+            auth_stats = AUTH_DB.stats()
             self._send_json(200, {
                 "ok": True,
                 "ffmpeg": caps["ffmpeg"],
@@ -326,6 +341,8 @@ class Handler(BaseHTTPRequestHandler):
                 "formats": ["mp3", "wav", "ogg", "m4a", "webm"] if caps["ffmpeg"] else ["wav", "mp3"],
                 "supported_langs": sorted(VOICE_MAP.keys()),
                 "auth_required": bool(API_KEY),
+                "user_login_required": REQUIRE_USER_AUTH,
+                "auth_storage": auth_stats,
                 "rate_limit_per_min": RATE_LIMIT_PER_MIN,
                 "max_text_chars": MAX_TEXT_CHARS,
                 "chunk_chars": CHUNK_CHARS,
@@ -336,6 +353,21 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
 
+        if path == "/api/auth/info":
+            self._send_json(200, {
+                **AUTH_DB.stats(),
+                "require_login": REQUIRE_USER_AUTH,
+            })
+            return
+
+        if path == "/api/auth/me":
+            user = self._current_user()
+            if not user:
+                self._send_json(401, {"error": "Not signed in"})
+                return
+            self._send_json(200, {"user": user})
+            return
+
         if path == "/api/capabilities":
             self._send_json(200, {
                 **ai_engine.get_capabilities(),
@@ -344,7 +376,12 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/profiles":
-            self._send_json(200, {"profiles": PROFILE_STORE.list()})
+            user = self._current_user()
+            if REQUIRE_USER_AUTH and not user:
+                self._send_json(401, {"error": "Please sign in with your email first"})
+                return
+            uid = user["id"] if user else None
+            self._send_json(200, {"profiles": PROFILE_STORE.list(owner_user_id=uid)})
             return
 
         if path.startswith("/api/audio/"):
@@ -371,12 +408,16 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.urlparse(self.path).path
         if not self._guard_write():
             return
+        user = self._current_user()
+        if REQUIRE_USER_AUTH and not user:
+            self._send_json(401, {"error": "Please sign in with your email first"})
+            return
         if path.startswith("/api/profiles/"):
             pid = path[len("/api/profiles/"):].strip()
             if not re.match(r"^[a-zA-Z0-9_-]{3,64}$", pid):
                 self._send_json(400, {"error": "Invalid profile id"})
                 return
-            deleted = PROFILE_STORE.delete(pid)
+            deleted = PROFILE_STORE.delete(pid, owner_user_id=(user["id"] if user else None))
             if not deleted:
                 self._send_json(404, {"error": "Profile not found"})
                 return
@@ -386,12 +427,57 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urllib.parse.urlparse(self.path).path
-        if path not in ("/tts", "/api/analyze", "/api/clone", "/api/profiles", "/api/synthesize-line", "/api/export-mix"):
+        if path not in (
+            "/tts", "/api/analyze", "/api/clone", "/api/profiles", "/api/synthesize-line", "/api/export-mix",
+            "/api/auth/register", "/api/auth/login", "/api/auth/logout",
+        ):
             self._send_json(404, {"error": "Not found"})
             return
 
+        # Rate limit all POST routes; skip API_KEY check for email login/signup/logout
+        client_ip = (self.headers.get("X-Forwarded-For", "").split(",")[0].strip()) or self.client_address[0]
+        if path in ("/api/auth/register", "/api/auth/login", "/api/auth/logout"):
+            allowed, retry_after = check_rate_limit(client_ip)
+            if not allowed:
+                self._send_json(429, {"error": "Rate limit exceeded. Please wait before retrying."}, extra_headers={"Retry-After": str(retry_after)})
+                return
+            try:
+                if path == "/api/auth/register":
+                    body = self._read_json()
+                    user, token = AUTH_DB.register(
+                        email=str(body.get("email") or ""),
+                        password=str(body.get("password") or ""),
+                        full_name=str(body.get("name") or ""),
+                    )
+                    self._send_json(201, {"user": user, "token": token})
+                    return
+                if path == "/api/auth/login":
+                    body = self._read_json()
+                    user, token = AUTH_DB.login(
+                        email=str(body.get("email") or ""),
+                        password=str(body.get("password") or ""),
+                    )
+                    self._send_json(200, {"user": user, "token": token})
+                    return
+                # /api/auth/logout
+                AUTH_DB.logout(self._get_session_token())
+                self._send_json(200, {"ok": True})
+                return
+            except auth_db.AuthError as exc:
+                self._send_json(exc.status, {"error": exc.message, "code": exc.code})
+                return
+            except ai_engine.EngineError as exc:
+                self._send_json(exc.status, {"error": exc.message, "code": exc.code})
+                return
+
         if not self._guard_write():
             return
+
+        current_user = self._current_user()
+        if REQUIRE_USER_AUTH and not current_user:
+            self._send_json(401, {"error": "Please sign in with your email first"})
+            return
+        owner_uid = current_user["id"] if current_user else ""
 
         try:
             if path == "/api/analyze":
@@ -410,8 +496,9 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/profiles":
                 body = self._read_json()
+                body["owner_user_id"] = owner_uid
                 prof = PROFILE_STORE.upsert(body)
-                self._send_json(201, {"profile": prof, "profiles": PROFILE_STORE.list()})
+                self._send_json(201, {"profile": prof, "profiles": PROFILE_STORE.list(owner_user_id=owner_uid or None)})
                 return
 
             if path == "/api/clone":
@@ -464,7 +551,10 @@ class Handler(BaseHTTPRequestHandler):
                         gender_hint=str(body.get("gender_hint") or "male"),
                         profile_store=PROFILE_STORE,
                     )
-                self._send_json(201, {"profile": prof, "profiles": PROFILE_STORE.list()})
+                if owner_uid:
+                    prof["owner_user_id"] = owner_uid
+                    prof = PROFILE_STORE.upsert(prof)
+                self._send_json(201, {"profile": prof, "profiles": PROFILE_STORE.list(owner_user_id=owner_uid or None)})
                 return
 
             if path == "/api/synthesize-line":

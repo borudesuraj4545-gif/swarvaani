@@ -130,8 +130,10 @@
   function authHeaders(extra = {}) {
     const h = getHooks();
     const key = h.getServerApiKey ? h.getServerApiKey() : '';
+    const tok = window.SWARVAANI_AUTH && window.SWARVAANI_AUTH.getToken ? window.SWARVAANI_AUTH.getToken() : '';
     const out = { ...extra };
     if (key) out['X-API-Key'] = key;
+    if (tok) out['X-Session-Token'] = tok;
     return out;
   }
 
@@ -150,7 +152,7 @@
     [
       'aisConnDot', 'aisConnText', 'aisServerUrl', 'aisAnalysisEngine', 'aisTtsProvider',
       'aisBtnCheckServer', 'aisBtnSyncProfiles', 'aisCapPills', 'aisCapNotice',
-      'aisScriptInput', 'aisFileInput', 'aisBtnLoadStudioScript', 'aisBtnSampleHorror', 'aisBtnSampleBetrayal',
+      'aisTagBar', 'aisCostMeta', 'aisScriptInput', 'aisFileInput', 'aisBtnLoadStudioScript', 'aisBtnSampleHorror', 'aisBtnSampleBetrayal',
       'aisBtnAnalyze', 'aisAnalysisMeta', 'aisErrorBanner',
       'aisCharCountBadge', 'aisBulkVoiceSelect', 'aisBtnApplyBulkVoice', 'aisBtnGoClone', 'aisClonedVoicesBar', 'aisCharGrid',
       'aisLineCountBadge', 'aisSceneFilter', 'aisTimeline',
@@ -161,6 +163,13 @@
       const key = id.replace(/^ais/, '').replace(/^./, (c) => c.toLowerCase());
       els[key] = document.getElementById(id);
     });
+  }
+
+  function updateCostMeta() {
+    if (!els.costMeta || !els.scriptInput) return;
+    const chars = els.scriptInput.value.length;
+    const estInr = ((chars / 10000) * 18).toFixed(2);
+    els.costMeta.textContent = `${chars.toLocaleString()} chars · ₹${estInr} est. (@₹18/10K)`;
   }
 
   async function apiJson(path, opts = {}) {
@@ -798,13 +807,29 @@
   function bindEvents() {
     if (els.btnCheckServer) els.btnCheckServer.addEventListener('click', () => checkServer(false));
     if (els.btnSyncProfiles) els.btnSyncProfiles.addEventListener('click', () => refreshProfiles(false));
-    if (els.btnSampleHorror) els.btnSampleHorror.addEventListener('click', () => { els.scriptInput.value = SAMPLE_SCRIPTS.horror; });
-    if (els.btnSampleBetrayal) els.btnSampleBetrayal.addEventListener('click', () => { els.scriptInput.value = SAMPLE_SCRIPTS.betrayal; });
+    if (els.scriptInput) els.scriptInput.addEventListener('input', updateCostMeta);
+    if (els.tagBar && els.scriptInput) {
+      els.tagBar.querySelectorAll('[data-ins-tag]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tag = btn.getAttribute('data-ins-tag') || '';
+          const ta = els.scriptInput;
+          const start = ta.selectionStart ?? ta.value.length;
+          const end = ta.selectionEnd ?? ta.value.length;
+          const ins = `${tag} `;
+          ta.value = ta.value.slice(0, start) + ins + ta.value.slice(end);
+          ta.focus();
+          ta.selectionStart = ta.selectionEnd = start + ins.length;
+          updateCostMeta();
+        });
+      });
+    }
+    if (els.btnSampleHorror) els.btnSampleHorror.addEventListener('click', () => { els.scriptInput.value = SAMPLE_SCRIPTS.horror; updateCostMeta(); });
+    if (els.btnSampleBetrayal) els.btnSampleBetrayal.addEventListener('click', () => { els.scriptInput.value = SAMPLE_SCRIPTS.betrayal; updateCostMeta(); });
     if (els.btnLoadStudioScript) {
       els.btnLoadStudioScript.addEventListener('click', () => {
         const h = getHooks();
         const txt = h.getScriptText ? h.getScriptText() : '';
-        if (txt) els.scriptInput.value = txt;
+        if (txt) { els.scriptInput.value = txt; updateCostMeta(); }
       });
     }
     if (els.fileInput) {
@@ -812,6 +837,7 @@
         const f = e.target.files && e.target.files[0];
         if (!f) return;
         els.scriptInput.value = await f.text();
+        updateCostMeta();
         e.target.value = '';
       });
     }
@@ -906,6 +932,7 @@
       els.serverUrl.value = state.serverUrl;
     }
     els.scriptInput.value = SAMPLE_SCRIPTS.horror;
+    updateCostMeta();
     populateBulkVoiceSelect();
     renderCapPills();
     onLanguageChange(getLang());

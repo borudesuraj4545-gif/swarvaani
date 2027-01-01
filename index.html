@@ -64,6 +64,13 @@
           </svg>
           <span class="btn-label" data-i18n="btnMp3Api">ऑडियो / फ़ॉर्मेट</span>
         </button>
+        <button type="button" id="openAuthBtn" class="icon-btn" style="background:var(--primary-soft); color:var(--primary); border-color:var(--primary);">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+            <circle cx="12" cy="7" r="4" />
+          </svg>
+          <span class="btn-label" id="authBtnLabel">लॉगिन</span>
+        </button>
         <button type="button" id="themeToggle" class="icon-btn" aria-label="Theme">
           <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
@@ -395,10 +402,26 @@
           </div>
         </div>
         <div class="panel-body">
+          <div class="ais-tag-bar" id="aisTagBar">
+            <span class="ais-tag-label">Quick Tags:</span>
+            <button type="button" class="ais-tag-chip" data-ins-tag="[laughs]">[laughs]</button>
+            <button type="button" class="ais-tag-chip" data-ins-tag="[sighs]">[sighs]</button>
+            <button type="button" class="ais-tag-chip" data-ins-tag="[whispers]">[whispers]</button>
+            <button type="button" class="ais-tag-chip" data-ins-tag="[gasps]">[gasps]</button>
+            <button type="button" class="ais-tag-chip" data-ins-tag="[cries]">[cries]</button>
+            <button type="button" class="ais-tag-chip" data-ins-tag="[shouts]">[shouts]</button>
+            <button type="button" class="ais-tag-chip" data-ins-tag="[excited]">[excited]</button>
+            <button type="button" class="ais-tag-chip" data-ins-tag="[slowly]">[slowly]</button>
+            <button type="button" class="ais-tag-chip" data-ins-tag="[pause 0.5s]">[pause 0.5s]</button>
+            <button type="button" class="ais-tag-chip" data-ins-tag="[pause 1s]">[pause 1s]</button>
+          </div>
           <textarea id="aisScriptInput" class="text-editor" style="min-height:175px;" placeholder="Narrator: रात के बारह बजे अचानक दरवाजे पर दस्तक हुई।&#10;राज: कौन है बाहर?&#10;माँ: बेटा, दरवाजा मत खोलना!&#10;राज: लेकिन माँ, बाहर कोई मदद माँग रहा है।"></textarea>
           <div class="ais-script-actions">
             <button type="button" class="btn-primary" id="aisBtnAnalyze">✨ स्क्रिप्ट विश्लेषित करें (Detect Characters &amp; 22 Emotions)</button>
-            <span class="ais-analysis-meta" id="aisAnalysisMeta">अभी विश्लेषण नहीं हुआ है</span>
+            <div style="display:flex; gap:0.65rem; flex-wrap:wrap; align-items:center;">
+              <span class="ais-cost-badge" id="aisCostMeta">0 chars · ₹0.00 est. (@₹18/10K)</span>
+              <span class="ais-analysis-meta" id="aisAnalysisMeta">अभी विश्लेषण नहीं हुआ है</span>
+            </div>
           </div>
           <div class="ais-error-banner" id="aisErrorBanner" style="display:none;"></div>
         </div>
@@ -727,11 +750,62 @@ sf.write("output.wav", audio, 24000)</pre>
     </div>
   </div>
 
+  <!-- EMAIL LOGIN / ACCOUNT MODAL -->
+  <div class="modal-backdrop" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal" style="max-width:460px;">
+      <div class="modal-header">
+        <h2 id="authModalTitle">ईमेल लॉगिन व कस्टमर अकाउंट</h2>
+        <button type="button" class="btn-ghost" id="closeAuthBtn">बंद करें</button>
+      </div>
+      <div class="modal-body">
+        <div id="authLoggedOutView">
+          <div class="auth-tabs" role="tablist">
+            <button type="button" class="auth-tab active" id="authTabLogin">लॉगिन (Sign In)</button>
+            <button type="button" class="auth-tab" id="authTabSignup">नया अकाउंट (Sign Up)</button>
+          </div>
+          <form id="authForm" style="display:flex; flex-direction:column; gap:0.75rem; margin-top:0.85rem;">
+            <label class="ais-field" id="authNameWrap" style="display:none;">
+              <span>पूरा नाम (Full Name)</span>
+              <input type="text" id="authNameInput" class="text-input" placeholder="उदा. राज शर्मा" autocomplete="name" />
+            </label>
+            <label class="ais-field">
+              <span>ईमेल आईडी (Email Address)</span>
+              <input type="email" id="authEmailInput" class="text-input" placeholder="name@example.com" required autocomplete="email" />
+            </label>
+            <label class="ais-field">
+              <span>पासवर्ड (कम से कम 8 अक्षर)</span>
+              <input type="password" id="authPasswordInput" class="text-input" placeholder="••••••••" required minlength="8" autocomplete="current-password" />
+            </label>
+            <div class="ais-error-banner" id="authErrorBox" style="display:none; margin:0;"></div>
+            <button type="submit" class="btn-primary" id="authSubmitBtn" style="width:100%; justify-content:center;">लॉगिन करें</button>
+          </form>
+        </div>
+
+        <div id="authLoggedInView" style="display:none; flex-direction:column; gap:0.75rem;">
+          <div class="option-box" style="margin:0; border-color:var(--success);">
+            <div style="font-weight:700; color:var(--text);" id="authProfileName">—</div>
+            <div style="font-size:0.82rem; color:var(--text-muted);" id="authProfileEmail">—</div>
+            <div style="font-size:0.74rem; color:var(--text-soft); margin-top:0.25rem;" id="authProfileMeta">—</div>
+          </div>
+          <button type="button" class="btn-danger" id="authLogoutBtn" style="width:100%; justify-content:center;">लॉगआउट करें (Sign Out)</button>
+        </div>
+
+        <div class="option-box" style="margin-top:0.9rem; font-size:0.76rem; color:var(--text-muted);">
+          <strong style="color:var(--text);">नए कस्टमर का लॉगिन डेटा कहाँ जाता है?</strong>
+          <p style="margin:0.35rem 0 0;" id="authStorageInfo">
+            आपके बैकएंड सर्वर (<code>server.py</code>) की SQLite फ़ाइल <strong><code>users.db</code></strong> में सेव होता है — पासवर्ड हमेशा salted <code>scrypt</code> हैश में सुरक्षित रहते हैं (सादा पासवर्ड कभी सेव नहीं होता)। ऑनलाइन लाइव करते समय <strong>Render Persistent Disk / Supabase / Firebase Auth</strong> जोड़कर इसे क्लाउड में सुरक्षित रखें।
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="i18n.js"></script>
   <script src="data.js"></script>
   <script src="app.js"></script>
   <script src="ai_studio.js"></script>
+  <script src="auth.js"></script>
 </body>
 </html>

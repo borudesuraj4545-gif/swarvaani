@@ -5,3 +5,6 @@ __pycache__/
 *.env
 profiles.json
 audio_cache/
+users.db
+users.db-*
+*.sqlite3

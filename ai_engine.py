@@ -550,14 +550,19 @@ class ProfileStore:
             json.dump(items, f, ensure_ascii=False, indent=2)
         os.replace(tmp, self.path)
 
-    def list(self) -> list[dict]:
+    def list(self, owner_user_id: str | None = None) -> list[dict]:
         with self._lock:
-            return self._load()
+            items = self._load()
+            if owner_user_id:
+                return [x for x in items if x.get("owner_user_id") in (owner_user_id, "", None)]
+            return items
 
-    def get(self, profile_id: str) -> dict | None:
+    def get(self, profile_id: str, owner_user_id: str | None = None) -> dict | None:
         with self._lock:
             for item in self._load():
                 if item.get("id") == profile_id:
+                    if owner_user_id and item.get("owner_user_id") not in (owner_user_id, "", None):
+                        return None
                     return item
         return None
 
@@ -575,12 +580,13 @@ class ProfileStore:
                 "gender_hint": "female" if str(profile.get("gender_hint", "")).lower() == "female" else "male",
                 "f0_hz": float(profile.get("f0_hz") or 0),
                 "is_cloned": bool(profile.get("is_cloned", True)),
+                "owner_user_id": str(profile.get("owner_user_id") or "").strip(),
                 "notes": str(profile.get("notes") or "").strip()[:240],
                 "created_at": profile.get("created_at") or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             }
             if not clean["voice_id"]:
                 raise EngineError("voice_id is required to save a voice profile", 400, "missing_voice_id")
-            idx = next((i for i, x in enumerate(items) if x.get("id") == pid or (x.get("voice_id") == clean["voice_id"] and x.get("provider") == clean["provider"])), None)
+            idx = next((i for i, x in enumerate(items) if x.get("id") == pid or (x.get("voice_id") == clean["voice_id"] and x.get("provider") == clean["provider"] and x.get("owner_user_id", "") == clean["owner_user_id"])), None)
             if idx is not None:
                 clean["id"] = items[idx]["id"]
                 items[idx] = clean
@@ -589,11 +595,17 @@ class ProfileStore:
             self._save(items)
             return clean
 
-    def delete(self, profile_id: str) -> bool:
+    def delete(self, profile_id: str, owner_user_id: str | None = None) -> bool:
         with self._lock:
             items = self._load()
-            new_items = [x for x in items if x.get("id") != profile_id]
-            if len(new_items) == len(items):
+            new_items = []
+            deleted = False
+            for x in items:
+                if x.get("id") == profile_id and (not owner_user_id or x.get("owner_user_id") in (owner_user_id, "", None)):
+                    deleted = True
+                    continue
+                new_items.append(x)
+            if not deleted:
                 return False
             self._save(new_items)
             return True
@@ -901,6 +913,10 @@ def _detect_script_language(text: str) -> str:
         mr_hits = len(re.findall(r"आहे|नाही|माझं|माझा|तुझं|तुम्ही|काय|मला|असं|होतं|पण|आणि|नाहीत|ळ", text))
         hi_hits = len(re.findall(r"है|हैं|नहीं|मेरा|मेरी|तुम|क्या|मुझे|लेकिन|और|था|थी|हूँ|किया", text))
         return "mr-IN" if mr_hits > hi_hits else "hi-IN"
+    # Detect Hinglish (hi-en) code-switching in Latin script
+    hinglish_hits = len(re.findall(r"\b(hai|hain|nahi|nhi|mera|meri|tum|kya|mujhe|lekin|aur|yaar|bhai|raat|darwaza|kholna|achanak|gussa|pyar|dil|kaise|kyun|accha|bahut|baat|mat|kuch|log|apna|hum|karo|raha|rahi|hoon)\b", text, re.IGNORECASE))
+    if hinglish_hits >= 2:
+        return "hi-en"
     return "en-IN"
 
 

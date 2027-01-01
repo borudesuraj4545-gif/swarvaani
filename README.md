@@ -97,3 +97,21 @@ Integrated directly into स्वरवाणी without rebuilding existing fe
 | **OpenAI (`gpt-4o-mini-tts`)** | No | Yes (`instructions` + `speed`) | Yes | Great natural delivery, no custom cloning |
 | **`edge-tts`** | No | Rate / pitch / volume only | Yes (major Indian langs) | Free ₹0 option; no real crying/laughter/cloning |
 | **Rule-Context Analyzer** | N/A | All 22 emotions detected | Hindi / Hinglish / Marathi / English | Built-in zero-key analyzer; add `GEMINI_API_KEY` or `OPENAI_API_KEY` for LLM depth |
+
+---
+
+## Email Login व Customer Account Storage (`auth_db.py` + `auth.js`)
+
+New customers can register and log in with their **Email ID + Password** (min 8 chars).
+
+- **Where customer login data goes (local/self-hosted server):** Stored in SQLite **`users.db`** (inside `SWARVAANI_DATA_DIR`, override with `SWARVAANI_USERS_DB`, gitignored).
+- **Security:** Passwords are hashed with salted `hashlib.scrypt` (never stored in plain text). Session tokens are stored only as SHA-256 hashes with expiry (`SWARVAANI_SESSION_TTL_DAYS`, default `30`).
+- **Per-user isolation:** Cloned voice profiles created while logged in are tagged with `owner_user_id`, so other customers cannot view or delete them.
+- **Public cloud hosting options:** Attach a persistent disk on **Render / Railway** for `users.db`, OR migrate auth to **Supabase Auth** / **Firebase Authentication + Cloud Firestore** for managed cloud accounts and email verification.
+- **Optional lock-down env var:** Set `SWARVAANI_REQUIRE_AUTH=1` to require email sign-in before accessing `/api/*` endpoints.
+- **Auth routes:** `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/logout`, `GET /api/auth/info`.
+
+### Gnani.ai-Inspired UX Upgrades Added
+- One-click expressive **Quick Audio Tags** bar in AI Character Studio (`[laughs]`, `[sighs]`, `[whispers]`, `[gasps]`, `[cries]`, `[shouts]`, `[excited]`, `[slowly]`, `[pause 0.5s]`, `[pause 1s]`).
+- **Hinglish (`hi-en`)** auto-detection in `ai_engine.py`.
+- Live character counter & **estimated API cost badge** (`₹18 / 10K chars` reference benchmark).
