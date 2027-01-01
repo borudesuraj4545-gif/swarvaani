@@ -4,5 +4,6 @@
  * Example: 'https://swarvaani-api.onrender.com'
  */
 window.SWARVAANI_CONFIG = {
-  defaultBackendUrl: 'http://localhost:8000'
+  defaultBackendUrl: 'https://swarvaani.onrender.com',
+  defaultProvider: 'edgetts'
 };

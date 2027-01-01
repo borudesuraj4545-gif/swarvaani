@@ -157,7 +157,16 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     currentAudio: null,
     detectedLang: null,
     history: [], // loaded from IndexedDB (NO size truncation!)
-    apiConfig: loadJSON(STORAGE.api, { provider: 'browser', key: '', voiceId: '' }),
+    apiConfig: (() => {
+      const cfg = window.SWARVAANI_CONFIG || {};
+      const defProv = cfg.defaultProvider || 'browser';
+      const defUrl = cfg.defaultBackendUrl || '';
+      const saved = loadJSON(STORAGE.api, null);
+      if (!saved || (saved.provider === 'browser' && !saved.manualBrowser && !saved.serverUrl && !saved.key && defProv !== 'browser' && /^https?:\/\//i.test(defUrl) && !/localhost|127\.0\.0\.1/i.test(defUrl))) {
+        return { provider: defProv, key: '', voiceId: '', serverUrl: defUrl };
+      }
+      return saved;
+    })(),
     wavePhase: 0,
     waveAmp: 0.14,
     mediaRecorder: null,
@@ -3082,13 +3091,13 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     els.closeExportBtn.addEventListener('click', () => els.exportModal.classList.remove('open'));
     els.exportModal.addEventListener('click', (e) => { if (e.target === els.exportModal) els.exportModal.classList.remove('open'); });
     els.apiProvider.addEventListener('change', syncApiFields);
-    els.btnUseBrowserEngine.addEventListener('click', () => { state.apiConfig = { provider: 'browser', key: '', voiceId: '', serverUrl: '' }; saveJSON(STORAGE.api, state.apiConfig); updateEngineBadge(); els.exportModal.classList.remove('open'); toast(t('toastReset')); });
+    els.btnUseBrowserEngine.addEventListener('click', () => { state.apiConfig = { provider: 'browser', key: '', voiceId: '', serverUrl: '', manualBrowser: true }; saveJSON(STORAGE.api, state.apiConfig); updateEngineBadge(); els.exportModal.classList.remove('open'); toast(t('toastReset')); });
     els.btnSaveApi.addEventListener('click', () => {
       const p = els.apiProvider.value, k = els.apiKeyInput.value.trim(), v = els.apiVoiceId.value.trim();
       const sUrl = els.serverUrlInput ? els.serverUrlInput.value.trim() : defSrv();
-      state.apiConfig = { provider: p, key: k, voiceId: v, serverUrl: sUrl }; saveJSON(STORAGE.api, state.apiConfig); updateEngineBadge(); els.exportModal.classList.remove('open'); toast(t('toastSaved'));
+      state.apiConfig = { provider: p, key: k, voiceId: v, serverUrl: sUrl, manualBrowser: p === 'browser' }; saveJSON(STORAGE.api, state.apiConfig); updateEngineBadge(); els.exportModal.classList.remove('open'); toast(t('toastSaved'));
     });
-    els.btnClearApi.addEventListener('click', () => { state.apiConfig = { provider: 'browser', key: '', voiceId: '', serverUrl: '' }; saveJSON(STORAGE.api, state.apiConfig); els.apiProvider.value = 'browser'; els.apiKeyInput.value = ''; els.apiVoiceId.value = ''; syncApiFields(); updateEngineBadge(); toast(t('toastReset')); });
+    els.btnClearApi.addEventListener('click', () => { state.apiConfig = { provider: 'browser', key: '', voiceId: '', serverUrl: '', manualBrowser: true }; saveJSON(STORAGE.api, state.apiConfig); els.apiProvider.value = 'browser'; els.apiKeyInput.value = ''; els.apiVoiceId.value = ''; syncApiFields(); updateEngineBadge(); toast(t('toastReset')); });
     els.btnRecordTab.addEventListener('click', recordTabAudio);
 
     document.addEventListener('keydown', (e) => {
