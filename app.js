@@ -2209,6 +2209,9 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     renderEmotionToolbar();
     if (document.getElementById('tab-characters')?.classList.contains('active')) renderCharacterGrid();
     renderCloneSamples();
+    if (window.SWARVAANI_AI_STUDIO && typeof window.SWARVAANI_AI_STUDIO.refreshVoices === 'function') {
+      window.SWARVAANI_AI_STUDIO.refreshVoices();
+    }
     if (els.recStatusBadge) {
       els.recStatusBadge.textContent = t('recSaved');
       els.recStatusBadge.className = 'badge-small badge-native';
@@ -2278,6 +2281,9 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
         renderEmotionToolbar();
         if (document.getElementById('tab-characters')?.classList.contains('active')) renderCharacterGrid();
         renderCloneSamples();
+        if (window.SWARVAANI_AI_STUDIO && typeof window.SWARVAANI_AI_STUDIO.refreshVoices === 'function') {
+          window.SWARVAANI_AI_STUDIO.refreshVoices();
+        }
       });
       const cleanBtn = wrap.querySelector('[data-clean-now]');
       if (cleanBtn) {
@@ -2290,6 +2296,9 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
             s.duration = st.duration; s.rmsDb = st.rmsDb; s.snrDb = st.snrDb; s.f0Hz = st.f0Hz || 0; s.pitchEst = st.pitchEst || 1.0; s.genderHint = st.genderHint || 'male'; s.score = st.score; s.qualityKey = st.qualityKey; s.noiseKey = st.noiseKey;
             await dbPut('samples', s);
             renderCloneSamples();
+            if (window.SWARVAANI_AI_STUDIO && typeof window.SWARVAANI_AI_STUDIO.refreshVoices === 'function') {
+              window.SWARVAANI_AI_STUDIO.refreshVoices();
+            }
             toast(t('cloneCleanedToast'));
           }
         });
@@ -2896,6 +2905,9 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     renderHistory();
     updateCrossLingualUI();
     renderCloneSamples();
+    if (window.SWARVAANI_AI_STUDIO && typeof window.SWARVAANI_AI_STUDIO.refreshVoices === 'function') {
+      window.SWARVAANI_AI_STUDIO.refreshVoices();
+    }
     renderProblems();
     runDiagnostics();
     drawMicIdle();

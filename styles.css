@@ -1759,3 +1759,48 @@ code {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.ais-cloned-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.85rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--primary);
+  background: var(--primary-soft);
+}
+
+.ais-cloned-bar-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--primary);
+  margin-right: 0.2rem;
+}
+
+.ais-clone-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--primary);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ais-clone-chip:hover,
+.ais-clone-chip.active {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+
+.ais-clone-chip small {
+  font-weight: 500;
+  opacity: 0.82;
+}

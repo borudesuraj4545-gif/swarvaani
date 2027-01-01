@@ -409,12 +409,14 @@
         <div class="panel-header">
           <h2 class="panel-title"><span id="aisCharsTitle">B. किरदार प्रबंधन (Character Voice Personalities)</span> <span class="badge-small badge-native" id="aisCharCountBadge">0</span></h2>
           <div style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
-            <select id="aisBulkVoiceSelect" class="select-input" style="width:auto; min-width:190px; font-size:0.78rem; padding:0.32rem 0.55rem;"></select>
+            <select id="aisBulkVoiceSelect" class="select-input" style="width:auto; min-width:210px; font-size:0.78rem; padding:0.32rem 0.55rem;" aria-label="Choose cloned voice for all characters"></select>
             <button type="button" class="btn-secondary" id="aisBtnApplyBulkVoice" style="font-size:0.76rem;">सभी किरदारों पर यही क्लोन आवाज़ लागू करें</button>
+            <button type="button" class="btn-primary" id="aisBtnGoClone" style="font-size:0.76rem;">+ नई आवाज़ क्लोन करें</button>
           </div>
         </div>
         <div class="panel-body">
           <p class="ais-sub-hint" id="aisCharsHint">सभी किरदार एक ही क्लोन आवाज़ को बेस बनाकर अलग-अलग Pitch, Speed, Intensity, Accent और Delivery से अलग-अलग इंसान जैसा अभिनय कर सकते हैं।</p>
+          <div id="aisClonedVoicesBar" class="ais-cloned-bar"></div>
           <div class="ais-char-grid" id="aisCharGrid">
             <div class="empty-state" style="padding:1.25rem;">पहले ऊपर स्क्रिप्ट डालें और "स्क्रिप्ट विश्लेषित करें" दबाएँ।</div>
           </div>

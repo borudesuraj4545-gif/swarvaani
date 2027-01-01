@@ -145,7 +145,7 @@
       'aisBtnCheckServer', 'aisBtnSyncProfiles', 'aisCapPills', 'aisCapNotice',
       'aisScriptInput', 'aisFileInput', 'aisBtnLoadStudioScript', 'aisBtnSampleHorror', 'aisBtnSampleBetrayal',
       'aisBtnAnalyze', 'aisAnalysisMeta', 'aisErrorBanner',
-      'aisCharCountBadge', 'aisBulkVoiceSelect', 'aisBtnApplyBulkVoice', 'aisCharGrid',
+      'aisCharCountBadge', 'aisBulkVoiceSelect', 'aisBtnApplyBulkVoice', 'aisBtnGoClone', 'aisClonedVoicesBar', 'aisCharGrid',
       'aisLineCountBadge', 'aisSceneFilter', 'aisTimeline',
       'aisGenStatus', 'aisBgSilenceMs', 'aisMasterVol', 'aisMasterVolVal', 'aisExportFormat',
       'aisProgressFill', 'aisBtnGenAll', 'aisBtnGenScene', 'aisBtnStopGen',
@@ -258,28 +258,64 @@
     }
   }
 
-  function buildVoiceOptions(selectedVal) {
-    const opts = [];
-    opts.push(`<option value=""${!selectedVal ? ' selected' : ''}>Auto (Provider Default)</option>`);
-    if (state.profiles.length) {
-      opts.push(`<optgroup label="★ Saved Server Cloned Profiles">`);
-      state.profiles.forEach((p) => {
-        const val = `profile:${p.id}`;
-        opts.push(`<option value="${esc(val)}"${selectedVal === val ? ' selected' : ''}>★ ${esc(p.name)} [${esc(p.provider)}]</option>`);
+  function getAllClonedChoices() {
+    const list = [];
+    const seenVids = new Set();
+    // 1. Server-saved cloned voice profiles
+    state.profiles.forEach((p) => {
+      if (p.voice_id) seenVids.add(p.voice_id);
+      list.push({
+        val: `profile:${p.id}`,
+        name: p.name || 'Cloned Voice',
+        kind: 'server',
+        provider: p.provider || 'elevenlabs',
+        gender_hint: p.gender_hint || 'male',
+        f0_hz: p.f0_hz || 0,
+        pitchEst: 1.0,
+        voice_id: p.voice_id || '',
+        profile_id: p.id,
+        label: `★ ${p.name} [${p.provider}]`
       });
-      opts.push(`</optgroup>`);
-    }
+    });
+    // 2. Local browser cloned voices (from Tab 3 IndexedDB — BOTH API-linked and local-only!)
     const h = getHooks();
     const localClones = h.getClonedVoices ? h.getClonedVoices() : [];
-    const linkedLocal = localClones.filter((c) => c.clonedVoiceId);
-    if (linkedLocal.length) {
-      opts.push(`<optgroup label="★ Browser Linked Cloned Voices">`);
-      linkedLocal.forEach((c) => {
-        const val = `vid:${c.clonedVoiceId}`;
-        opts.push(`<option value="${esc(val)}"${selectedVal === val ? ' selected' : ''}>★ ${esc(c.name)} (${esc(c.clonedVoiceId.slice(0, 8))}…)</option>`);
+    localClones.forEach((c) => {
+      if (c.clonedVoiceId && seenVids.has(c.clonedVoiceId)) return;
+      if (c.clonedVoiceId) seenVids.add(c.clonedVoiceId);
+      const isLinked = !!c.clonedVoiceId;
+      const val = isLinked ? `vid:${c.clonedVoiceId}` : `local:${c.sampleId}`;
+      const gTag = c.genderHint === 'female' ? 'महिला' : 'पुरुष';
+      const f0Tag = c.f0Hz ? ` · ${c.f0Hz} Hz` : '';
+      list.push({
+        val,
+        name: c.name || 'My Cloned Voice',
+        kind: isLinked ? 'linked' : 'local',
+        provider: isLinked ? 'elevenlabs' : 'local',
+        gender_hint: c.genderHint || 'male',
+        f0_hz: c.f0Hz || 0,
+        pitchEst: typeof c.pitch === 'number' ? c.pitch : 1.0,
+        voice_id: c.clonedVoiceId || '',
+        sampleId: c.sampleId,
+        label: isLinked
+          ? `★ ${c.name} [API क्लोन${f0Tag}]`
+          : `★ ${c.name} [लोकल क्लोन · ${gTag}${f0Tag}]`
+      });
+    });
+    return list;
+  }
+
+  function buildVoiceOptions(selectedVal) {
+    const opts = [];
+    const cloned = getAllClonedChoices();
+    if (cloned.length) {
+      opts.push(`<optgroup label="★ क्लोन की हुई आवाज़ें (Cloned Voices — ${cloned.length})">`);
+      cloned.forEach((c) => {
+        opts.push(`<option value="${esc(c.val)}"${selectedVal === c.val ? ' selected' : ''}>${esc(c.label)}</option>`);
       });
       opts.push(`</optgroup>`);
     }
+    opts.push(`<option value=""${!selectedVal ? ' selected' : ''}>Auto (Provider Default)</option>`);
     const edgeChoices = [
       ['edge:hi-IN-SwaraNeural', 'Edge Hindi Female (Swara)'],
       ['edge:hi-IN-MadhurNeural', 'Edge Hindi Male (Madhur)'],
@@ -303,16 +339,55 @@
     return opts.join('');
   }
 
+  function renderClonedVoicesBar() {
+    if (!els.clonedVoicesBar) return;
+    const cloned = getAllClonedChoices();
+    if (!cloned.length) {
+      els.clonedVoicesBar.innerHTML =
+        `<span class="ais-cloned-bar-label">★ क्लोन की हुई आवाज़ें:</span>` +
+        `<span style="font-size:0.77rem; color:var(--text-muted);">अभी कोई आवाज़ क्लोन नहीं है। जिस व्यक्ति की आवाज़ चाहिए, उसे <strong>वॉइस क्लोनिंग</strong> टैब में रिकॉर्ड/अपलोड करें — वह अपने आप यहाँ चुनने के लिए दिखेगी।</span>` +
+        `<button type="button" class="ais-clone-chip" data-go-clone-chip>+ अभी आवाज़ क्लोन करें</button>`;
+      const btn = els.clonedVoicesBar.querySelector('[data-go-clone-chip]');
+      if (btn) btn.addEventListener('click', () => { const h = getHooks(); if (h.switchTab) h.switchTab('cloning'); });
+      return;
+    }
+    const activeVal = (els.bulkVoiceSelect && els.bulkVoiceSelect.value) || '';
+    els.clonedVoicesBar.innerHTML =
+      `<span class="ais-cloned-bar-label">★ क्लोन की हुई आवाज़ें (${cloned.length}) — क्लिक कर सभी किरदारों पर लगाएँ:</span>` +
+      cloned.map((c) => {
+        const tag = c.kind === 'server' ? 'सर्वर' : (c.kind === 'linked' ? 'API' : 'लोकल');
+        const active = activeVal === c.val ? ' active' : '';
+        return `<button type="button" class="ais-clone-chip${active}" data-apply-clone="${esc(c.val)}">★ ${esc(c.name)} <small>(${tag}${c.f0_hz ? ' · ' + c.f0_hz + 'Hz' : ''})</small></button>`;
+      }).join('');
+    els.clonedVoicesBar.querySelectorAll('[data-apply-clone]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const val = chip.getAttribute('data-apply-clone') || '';
+        if (els.bulkVoiceSelect) els.bulkVoiceSelect.value = val;
+        if (!state.characters.length) return notify('पहले ऊपर स्क्रिप्ट विश्लेषित करें।');
+        state.characters.forEach((ch) => applyVoiceSelectionToChar(ch, val));
+        renderClonedVoicesBar();
+        renderCharacters();
+        const found = cloned.find((x) => x.val === val);
+        notify(`"${found ? found.name : 'Cloned Voice'}" सभी किरदारों पर लागू हुई ✓`);
+      });
+    });
+  }
+
   function populateBulkVoiceSelect() {
     if (!els.bulkVoiceSelect) return;
     const prev = els.bulkVoiceSelect.value;
-    els.bulkVoiceSelect.innerHTML = buildVoiceOptions(prev || (state.profiles[0] ? `profile:${state.profiles[0].id}` : ''));
+    const cloned = getAllClonedChoices();
+    const fallback = cloned.length ? cloned[0].val : '';
+    const keepPrev = prev && Array.from(els.bulkVoiceSelect.options || []).length && (cloned.some((c) => c.val === prev) || prev.startsWith('edge:') || prev.startsWith('oai:'));
+    els.bulkVoiceSelect.innerHTML = buildVoiceOptions(keepPrev ? prev : fallback);
+    renderClonedVoicesBar();
   }
 
   function applyVoiceSelectionToChar(char, selVal) {
     char.voice_selection = selVal;
     char.profile_id = '';
     char.voice_id = '';
+    char.local_sample_id = '';
     char.provider = 'auto';
     if (selVal.startsWith('profile:')) {
       char.profile_id = selVal.slice(8);
@@ -320,10 +395,20 @@
       if (prof) {
         char.voice_id = prof.voice_id;
         char.provider = prof.provider || 'elevenlabs';
+        if (prof.gender_hint) char.gender_hint = prof.gender_hint;
       }
     } else if (selVal.startsWith('vid:')) {
       char.voice_id = selVal.slice(4);
       char.provider = 'elevenlabs';
+    } else if (selVal.startsWith('local:')) {
+      char.local_sample_id = selVal.slice(6);
+      char.provider = 'local';
+      const h = getHooks();
+      const match = (h.getClonedVoices ? h.getClonedVoices() : []).find((c) => String(c.sampleId) === char.local_sample_id);
+      if (match) {
+        if (match.genderHint) char.gender_hint = match.genderHint;
+        if (typeof match.pitch === 'number') char.pitch = +match.pitch.toFixed(2);
+      }
     } else if (selVal.startsWith('edge:')) {
       char.voice_id = selVal.slice(5);
       char.provider = 'edgetts';
@@ -510,6 +595,12 @@
     const targetFmt = (els.exportFormat && els.exportFormat.value) || 'wav';
     const card = els.timeline ? els.timeline.querySelector(`[data-line-id="${line.id}"]`) : null;
     const metaEl = card ? card.querySelector('[data-clip-meta]') : null;
+    if (provider === 'local' || (ch.local_sample_id && !ch.voice_id && !ch.profile_id)) {
+      const msg = 'यह आवाज़ अभी सिर्फ़ लोकल ब्राउज़र क्लोन है। असली AI वॉइस जनरेशन के लिए वॉइस क्लोनिंग टैब में जाकर "API से क्लोन करें" दबाएँ (बैकएंड पर ELEVENLABS_API_KEY ज़रूरी)।';
+      if (metaEl) metaEl.textContent = 'Needs API Clone';
+      showError(msg);
+      return false;
+    }
     if (metaEl) metaEl.textContent = 'Generating…';
     showError('');
 
@@ -671,8 +762,18 @@
         const val = els.bulkVoiceSelect ? els.bulkVoiceSelect.value : '';
         if (!state.characters.length) return notify('Analyze a script first.');
         state.characters.forEach((c) => applyVoiceSelectionToChar(c, val));
+        renderClonedVoicesBar();
         renderCharacters();
         notify('Assigned selected voice to all characters ✓');
+      });
+    }
+    if (els.bulkVoiceSelect) {
+      els.bulkVoiceSelect.addEventListener('change', renderClonedVoicesBar);
+    }
+    if (els.btnGoClone) {
+      els.btnGoClone.addEventListener('click', () => {
+        const h = getHooks();
+        if (h.switchTab) h.switchTab('cloning');
       });
     }
     if (els.sceneFilter) els.sceneFilter.addEventListener('change', renderTimeline);
@@ -693,14 +794,22 @@
       });
     }
 
-    // Check server quietly when user opens AI Character Studio tab
+    // Check server quietly when user opens AI Character Studio tab & refresh all cloned voices
     const navBtn = document.getElementById('navAiStudioBtn');
     if (navBtn) {
       navBtn.addEventListener('click', () => {
+        populateBulkVoiceSelect();
+        renderCharacters();
         if (!state.connected) checkServer(true);
         else refreshProfiles(true);
       });
     }
+  }
+
+  function refreshVoices() {
+    populateBulkVoiceSelect();
+    renderCharacters();
+    renderCapPills();
   }
 
   function init() {
@@ -719,6 +828,11 @@
 
   window.SWARVAANI_AI_STUDIO = {
     refreshProfiles: () => refreshProfiles(true),
+    refreshVoices,
+    buildVoiceOptions,
+    getAllClonedChoices,
+    applyVoiceSelectionToChar,
+    renderClonedVoicesBar,
     checkServer: () => checkServer(true),
     getState: () => state
   };
