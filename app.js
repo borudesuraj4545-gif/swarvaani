@@ -242,7 +242,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       'historyList', 'btnClearHistory',
       'charTabLangName', 'charSearch', 'charCategoryPills', 'charGrid',
       'cloneNameInput', 'cloneScriptLang', 'cloneTargetLang', 'cloneCrossNote', 'cloneScriptText', 'btnNextCloneScript', 'cloneScriptMeta', 'recStatusBadge', 'recTimer', 'micCanvas',
-      'consentCheck', 'cloneAutoCleanCheck', 'recTargetText', 'recTargetBar', 'btnStartRec', 'btnStopRec', 'cloneFileInput', 'cloneSamplesList', 'savedSampleCount', 'btnCopyColabCode', 'colabCodeBlock',
+      'consentCheck', 'cloneAutoCleanCheck', 'cloneIsolationMode', 'recTargetText', 'recTargetBar', 'btnStartRec', 'btnStopRec', 'cloneFileInput', 'cloneSamplesList', 'savedSampleCount', 'btnCopyColabCode', 'colabCodeBlock',
       'langSearch', 'regionPills', 'languageGrid',
       'btnRunDiagnostics', 'diagStatusTag', 'diagnosticsGrid', 'problemSearch', 'problemsList',
       'exportFormatSelect', 'converterFileInput', 'converterStatus', 'serverUrlWrap', 'serverUrlInput',
@@ -1918,7 +1918,157 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     return new Blob([ab], { type: 'audio/wav' });
   }
 
-  async function enhanceAudioForCloning(blob) {
+  // Pure-JS Radix-2 Cooley-Tukey FFT (in-place) for real STFT spectral background noise removal
+  function fftRadix2(re, im, inverse = false) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) {
+        let tr = re[i]; re[i] = re[j]; re[j] = tr;
+        let ti = im[i]; im[i] = im[j]; im[j] = ti;
+      }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const ang = (inverse ? 2 : -2) * Math.PI / len;
+      const wlenRe = Math.cos(ang);
+      const wlenIm = Math.sin(ang);
+      for (let i = 0; i < n; i += len) {
+        let wRe = 1, wIm = 0;
+        const half = len >> 1;
+        for (let j = 0; j < half; j++) {
+          const uRe = re[i + j], uIm = im[i + j];
+          const vRe = re[i + j + half] * wRe - im[i + j + half] * wIm;
+          const vIm = re[i + j + half] * wIm + im[i + j + half] * wRe;
+          re[i + j] = uRe + vRe;
+          im[i + j] = uIm + vIm;
+          re[i + j + half] = uRe - vRe;
+          im[i + j + half] = uIm - vIm;
+          const nextWRe = wRe * wlenRe - wIm * wlenIm;
+          wIm = wRe * wlenIm + wIm * wlenRe;
+          wRe = nextWRe;
+        }
+      }
+    }
+    if (inverse) {
+      for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
+    }
+  }
+
+  // Dual-pass STFT spectral subtraction: estimates stationary background noise (fan/AC/hum/hiss)
+  // per frequency bin from the quietest 20% frames and suppresses it while preserving the speaker's voice.
+  function spectralNoiseSuppress(samples, alpha = 2.6, floorBeta = 0.04) {
+    const N = 512;
+    const hop = 256;
+    if (samples.length < N * 2) return samples;
+    const win = new Float32Array(N);
+    for (let i = 0; i < N; i++) win[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (N - 1)));
+
+    const numFrames = Math.floor((samples.length - N) / hop) + 1;
+    const halfBins = (N >> 1) + 1;
+    const binMags = new Array(halfBins);
+    for (let b = 0; b < halfBins; b++) binMags[b] = new Float32Array(numFrames);
+
+    const re = new Float32Array(N);
+    const im = new Float32Array(N);
+
+    // Pass 1: collect magnitude spectrum per frame to estimate ambient noise floor
+    for (let f = 0; f < numFrames; f++) {
+      const off = f * hop;
+      for (let i = 0; i < N; i++) { re[i] = samples[off + i] * win[i]; im[i] = 0; }
+      fftRadix2(re, im, false);
+      for (let b = 0; b < halfBins; b++) {
+        binMags[b][f] = Math.hypot(re[b], im[b]);
+      }
+    }
+
+    const noiseSpec = new Float32Array(halfBins);
+    const pIdx = Math.max(0, Math.min(numFrames - 1, Math.floor(numFrames * 0.20)));
+    for (let b = 0; b < halfBins; b++) {
+      const sorted = Array.from(binMags[b]).sort((a, c) => a - c);
+      noiseSpec[b] = sorted[pIdx];
+    }
+
+    // Pass 2: smooth Wiener-like spectral gain & overlap-add synthesis
+    const out = new Float32Array(samples.length);
+    const wSum = new Float32Array(samples.length);
+    const prevGain = new Float32Array(halfBins);
+    prevGain.fill(1.0);
+
+    for (let f = 0; f < numFrames; f++) {
+      const off = f * hop;
+      for (let i = 0; i < N; i++) { re[i] = samples[off + i] * win[i]; im[i] = 0; }
+      fftRadix2(re, im, false);
+
+      for (let b = 0; b < halfBins; b++) {
+        const mag = Math.hypot(re[b], im[b]) + 1e-9;
+        const cleanMag = Math.max(floorBeta * mag, mag - alpha * noiseSpec[b]);
+        const targetG = Math.max(floorBeta, Math.min(1.0, cleanMag / mag));
+        // Temporal smoothing reduces "musical noise" artifacts
+        const g = 0.65 * targetG + 0.35 * prevGain[b];
+        prevGain[b] = g;
+        re[b] *= g;
+        im[b] *= g;
+        if (b > 0 && b < N >> 1) {
+          re[N - b] *= g;
+          im[N - b] *= g;
+        }
+      }
+
+      fftRadix2(re, im, true);
+      for (let i = 0; i < N; i++) {
+        out[off + i] += re[i] * win[i];
+        wSum[off + i] += win[i] * win[i];
+      }
+    }
+
+    for (let i = 0; i < out.length; i++) {
+      out[i] = wSum[i] > 1e-4 ? out[i] / wSum[i] : samples[i];
+    }
+    return out;
+  }
+
+  // Compress long dead background gaps (> 1.1s) down to 250ms so cloning trains strictly on speech
+  function compactDeadPauses(samples, sampleRate, gateThresh, maxGapSec = 1.1, keepGapSec = 0.25) {
+    const win = Math.max(128, Math.round(sampleRate * 0.02));
+    const maxGapFrames = Math.round(maxGapSec / 0.02);
+    const keepGapFrames = Math.round(keepGapSec / 0.02);
+    const out = [];
+    let gapBuf = [];
+    let gapFrames = 0;
+
+    function flushGap() {
+      if (!gapFrames) return;
+      const keepLen = gapFrames > maxGapFrames ? keepGapFrames * win : gapBuf.length;
+      const limit = Math.min(gapBuf.length, keepLen);
+      for (let k = 0; k < limit; k++) out.push(gapBuf[k]);
+      gapBuf = [];
+      gapFrames = 0;
+    }
+
+    for (let off = 0; off < samples.length; off += win) {
+      const lim = Math.min(samples.length, off + win);
+      let e = 0;
+      for (let j = off; j < lim; j++) e += samples[j] * samples[j];
+      const rms = Math.sqrt(e / Math.max(1, lim - off));
+      if (rms < gateThresh) {
+        gapFrames++;
+        for (let j = off; j < lim; j++) gapBuf.push(samples[j]);
+      } else {
+        flushGap();
+        for (let j = off; j < lim; j++) out.push(samples[j]);
+      }
+    }
+    flushGap();
+    return out.length >= sampleRate * 0.5 ? Float32Array.from(out) : samples;
+  }
+
+  async function enhanceAudioForCloning(blob, modeOverride) {
+    const mode = modeOverride || (els.cloneIsolationMode && els.cloneIsolationMode.value) || 'strict';
+    const isStrict = mode === 'strict';
+    const isBalanced = mode === 'balanced';
+
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     if (!AudioCtx || !OfflineCtx) return null;
@@ -1937,46 +2087,46 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     const srcNode = offline.createBufferSource();
     srcNode.buffer = decoded;
 
-    // 1. High-pass filter (85 Hz) — cuts fan hum, AC rumble, desk bumps & plosives
+    // 1. Speech-band High-pass filter (100 Hz strict / 85 Hz balanced) — cuts fan hum, AC rumble, traffic & plosives
     const hp = offline.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.value = 85;
-    hp.Q.value = 0.7;
+    hp.frequency.value = isStrict ? 105 : 85;
+    hp.Q.value = 0.75;
 
-    // 2. Mud-cut EQ (-2.0 dB @ 280 Hz) — removes boxy room boom / muffled warmth
+    // 2. Mud-cut EQ (-2.4 dB @ 280 Hz) — removes boxy room boom / echo warmth
     const mud = offline.createBiquadFilter();
     mud.type = 'peaking';
     mud.frequency.value = 280;
-    mud.Q.value = 1.2;
-    mud.gain.value = -2.0;
+    mud.Q.value = 1.25;
+    mud.gain.value = isStrict ? -2.8 : -2.0;
 
-    // 3. Vocal presence EQ (+2.2 dB @ 3.1 kHz) — crisp natural timbre for cloning
+    // 3. Vocal presence EQ (+2.5 dB @ 3.0 kHz) — locks focus onto the primary speaker's voice clarity
     const eq = offline.createBiquadFilter();
     eq.type = 'peaking';
-    eq.frequency.value = 3100;
+    eq.frequency.value = 3000;
     eq.Q.value = 1.0;
-    eq.gain.value = 2.2;
+    eq.gain.value = isStrict ? 2.6 : 2.2;
 
-    // 4. Soft de-esser (-2.2 dB @ 6.8 kHz) — tames harsh s/sh sibilance for neural cloners
+    // 4. Soft de-esser (-2.4 dB @ 6.8 kHz) — tames harsh s/sh sibilance
     const deEss = offline.createBiquadFilter();
     deEss.type = 'peaking';
     deEss.frequency.value = 6800;
     deEss.Q.value = 2.2;
-    deEss.gain.value = -2.2;
+    deEss.gain.value = -2.4;
 
-    // 5. Low-pass filter (11.5 kHz) — cuts high-frequency mic hiss
+    // 5. Tighter Low-pass filter (9.0 kHz strict / 11.5 kHz balanced) — cuts high-frequency mic hiss
     const lp = offline.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 11500;
-    lp.Q.value = 0.7;
+    lp.frequency.value = isStrict ? 9000 : 11500;
+    lp.Q.value = 0.75;
 
-    // 6. Gentle dynamics compressor — evens out quiet & loud syllables cleanly
+    // 6. Gentle dynamics compressor — keeps primary voice steady and prominent
     const comp = offline.createDynamicsCompressor();
-    comp.threshold.value = -24;
-    comp.knee.value = 18;
-    comp.ratio.value = 3.0;
-    comp.attack.value = 0.008;
-    comp.release.value = 0.18;
+    comp.threshold.value = isStrict ? -26 : -24;
+    comp.knee.value = 16;
+    comp.ratio.value = isStrict ? 3.5 : 3.0;
+    comp.attack.value = 0.006;
+    comp.release.value = 0.16;
 
     srcNode.connect(hp);
     hp.connect(mud);
@@ -1990,16 +2140,23 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     const rendered = await offline.startRendering();
     const raw = rendered.getChannelData(0);
 
-    // 7. DC-offset removal (recovers headroom and keeps speaker embeddings clean)
+    // 7. DC-offset removal
     let sum = 0;
     for (let i = 0; i < raw.length; i++) sum += raw[i];
     const dc = raw.length ? sum / raw.length : 0;
-    const ch = new Float32Array(raw.length);
+    let ch = new Float32Array(raw.length);
     for (let i = 0; i < raw.length; i++) ch[i] = raw[i] - dc;
 
-    // 8. Auto-trim dead silence from start and end (keep 150ms soft padding)
-    const trimThresh = 0.012;
-    const pad = Math.round(targetRate * 0.15);
+    // 8. Dual-pass STFT spectral background noise suppression (fan/AC/hum/hiss)
+    if (isStrict) {
+      ch = spectralNoiseSuppress(ch, 2.7, 0.035);
+    } else if (isBalanced) {
+      ch = spectralNoiseSuppress(ch, 1.4, 0.10);
+    }
+
+    // 9. Auto-trim dead silence from start and end (keep 120ms soft padding)
+    const trimThresh = isStrict ? 0.014 : 0.012;
+    const pad = Math.round(targetRate * 0.12);
     let start = 0;
     while (start < ch.length && Math.abs(ch[start]) < trimThresh) start++;
     let end = ch.length - 1;
@@ -2007,9 +2164,9 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     if (end - start < targetRate * 0.5) { start = 0; end = ch.length - 1; }
     else { start = Math.max(0, start - pad); end = Math.min(ch.length - 1, end + pad); }
 
-    const trimmed = ch.slice(start, end + 1);
+    let trimmed = ch.slice(start, end + 1);
 
-    // 9. Smooth soft noise gate on silent pauses (attenuates steady room hiss up to -18 dB without chopping speech)
+    // 10. Voice-Activity Detection (VAD) Gate with hangover & background mute
     const winLen = Math.max(128, Math.round(targetRate * 0.02));
     const frameRms = [];
     for (let off = 0; off < trimmed.length; off += winLen) {
@@ -2019,22 +2176,35 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       frameRms.push(Math.sqrt(e / Math.max(1, lim - off)));
     }
     const sortedRms = frameRms.slice().sort((a, b) => a - b);
-    const noiseFloor = sortedRms.length ? sortedRms[Math.floor(sortedRms.length * 0.12)] : 0.002;
-    const gateThresh = Math.max(0.006, noiseFloor * 2.3);
-    const minGain = 0.125; // -18 dB floor keeps breathing natural
+    const noiseFloor = sortedRms.length ? sortedRms[Math.floor(sortedRms.length * 0.15)] : 0.002;
+    const gateThresh = isStrict
+      ? Math.max(0.010, noiseFloor * 3.0)
+      : Math.max(0.006, noiseFloor * 2.3);
+    const minGain = isStrict ? 0.02 : (isBalanced ? 0.125 : 0.25); // -34 dB strict / -18 dB balanced
+    const hangoverFrames = 6; // 120 ms hold keeps word endings natural
+    let holdLeft = 0;
     let env = 1.0;
+
     for (let f = 0; f < frameRms.length; f++) {
-      const target = frameRms[f] >= gateThresh ? 1.0 : minGain;
+      let active = frameRms[f] >= gateThresh;
+      if (active) holdLeft = hangoverFrames;
+      else if (holdLeft > 0) { active = true; holdLeft--; }
+      const target = active ? 1.0 : minGain;
       const off = f * winLen;
       const lim = Math.min(trimmed.length, off + winLen);
-      const coeff = target > env ? 0.12 : 0.015; // fast open, gentle release
+      const coeff = target > env ? 0.18 : (isStrict ? 0.028 : 0.015);
       for (let j = off; j < lim; j++) {
         env += (target - env) * coeff;
         trimmed[j] *= env;
       }
     }
 
-    // 10. Micro fade-in / fade-out (15ms) to prevent WAV clicks/pops
+    // 11. In strict mode, compact long background-only pauses (> 1.1s → 250ms)
+    if (isStrict) {
+      trimmed = compactDeadPauses(trimmed, targetRate, gateThresh * 0.85, 1.1, 0.25);
+    }
+
+    // 12. Micro fade-in / fade-out (15ms) to prevent WAV clicks/pops
     const fadeLen = Math.min(Math.round(targetRate * 0.015), Math.floor(trimmed.length / 4));
     for (let i = 0; i < fadeLen; i++) {
       const w = i / Math.max(1, fadeLen);
@@ -2042,7 +2212,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       trimmed[trimmed.length - 1 - i] *= w;
     }
 
-    // 11. Peak normalize to -1 dBFS (0.89) for ideal neural cloning loudness without clipping
+    // 13. Peak normalize to -1 dBFS (0.89) for clean neural cloning loudness
     let peak = 0;
     for (let i = 0; i < trimmed.length; i++) {
       const a = Math.abs(trimmed[i]);
@@ -2176,21 +2346,29 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
 
   async function processAndSaveCloneSample(rawBlob, rawName) {
     const autoClean = els.cloneAutoCleanCheck ? els.cloneAutoCleanCheck.checked : true;
+    const isolationMode = (els.cloneIsolationMode && els.cloneIsolationMode.value) || 'strict';
     let cleanBlob = null;
+    let rawStats = null;
     if (autoClean) {
       if (els.recStatusBadge) {
         els.recStatusBadge.textContent = t('cloneCleaningNow');
         els.recStatusBadge.className = 'badge-small badge-fallback';
       }
-      try { cleanBlob = await enhanceAudioForCloning(rawBlob); } catch { cleanBlob = null; }
+      try { rawStats = await analyzeAudioBlob(rawBlob); } catch {}
+      try { cleanBlob = await enhanceAudioForCloning(rawBlob, isolationMode); } catch { cleanBlob = null; }
     }
     const targetBlob = cleanBlob || rawBlob;
     const stats = await analyzeAudioBlob(targetBlob);
+    const snrGainDb = (cleanBlob && rawStats && typeof rawStats.snrDb === 'number' && typeof stats.snrDb === 'number')
+      ? +(stats.snrDb - rawStats.snrDb).toFixed(1)
+      : null;
     const sample = {
       id: Date.now(),
       name: (rawName || `${t('sampleUnit')} ${state.samples.length + 1}`).trim(),
       blob: rawBlob,
       cleanBlob,
+      isolationMode: cleanBlob ? isolationMode : 'off',
+      snrGainDb,
       duration: stats.duration,
       activeSec: stats.activeSec,
       rmsDb: stats.rmsDb,
@@ -2219,7 +2397,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       els.recStatusBadge.textContent = t('recSaved');
       els.recStatusBadge.className = 'badge-small badge-native';
     }
-    toast(cleanBlob ? t('cloneCleanedToast') : t('toastSaved'));
+    toast(cleanBlob ? `${t('cloneCleanedToast')} (${isolationMode.toUpperCase()})` : t('toastSaved'));
   }
 
   function renderCloneSamples() {
@@ -2241,22 +2419,24 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       const qKey = s.qualityKey || (s.quality === 'अच्छा' ? 'qualityGood' : 'normalLabel');
       const score = s.score ?? (qKey === 'qualityGood' ? 88 : 65);
       const scoreColor = score >= 82 ? 'var(--success)' : (score >= 58 ? 'var(--warning)' : 'var(--danger)');
+      const isoLabel = s.isolationMode === 'strict' ? '🎙 Strict Voice Focus' : (s.isolationMode === 'balanced' ? '🎙 Balanced Focus' : (s.cleanBlob ? '🎙 Studio Clean' : ''));
+      const gainStr = (typeof s.snrGainDb === 'number' && s.snrGainDb > 0) ? ` · SNR +${s.snrGainDb} dB` : '';
       const wrap = document.createElement('div');
       wrap.className = 'sample-item';
       wrap.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
           <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
             <strong>${esc(s.name)}</strong>
-            ${s.cleanBlob ? `<span class="badge-small badge-native">✓ ${esc(t('cloneCleanedBadge'))}</span>` : ''}
+            ${isoLabel ? `<span class="badge-small badge-native">${esc(isoLabel)}</span>` : ''}
             ${s.clonedVoiceId ? `<span class="badge-small badge-api">★ ${esc(t('cloneClonedBadge'))}</span>` : ''}
             <span class="badge-small badge-fallback">${esc(getLang(s.sourceLang || state.langCode).native)} → ${esc(getLang(s.targetLang || state.langCode).native)}</span>
           </div>
           <span class="badge-small" style="border:1px solid ${scoreColor}; color:${scoreColor}; font-weight:700;">${esc(t('cloneScoreLabel'))}: ${score}/100</span>
         </div>
-        <div style="font-size:0.75rem; color:var(--text-muted);">${esc(t('durLabel'))}: ${s.duration ? s.duration.toFixed(1) + 's' : '—'}${s.activeSec ? ` (${s.activeSec.toFixed(1)}s)` : ''} · ${esc(t('volLabel'))}: ${s.rmsDb !== null ? s.rmsDb + ' dB' : '—'}${typeof s.snrDb === 'number' ? ` · SNR: ${s.snrDb} dB` : ''} · ${esc(t('cloneNoiseLabel'))}: ${esc(t(s.noiseKey || 'cloneNoiseMid'))}</div>
+        <div style="font-size:0.75rem; color:var(--text-muted);">${esc(t('durLabel'))}: ${s.duration ? s.duration.toFixed(1) + 's' : '—'}${s.activeSec ? ` (${s.activeSec.toFixed(1)}s)` : ''} · ${esc(t('volLabel'))}: ${s.rmsDb !== null ? s.rmsDb + ' dB' : '—'}${typeof s.snrDb === 'number' ? ` · SNR: ${s.snrDb} dB${gainStr}` : ''} · ${esc(t('cloneNoiseLabel'))}: ${esc(t(s.noiseKey || 'cloneNoiseMid'))}</div>
         ${cleanUrl ? `
           <div style="display:grid; gap:0.35rem;">
-            <div style="font-size:0.72rem; font-weight:600; color:var(--primary);">${esc(t('cloneCleanLabel'))} (24 kHz WAV):</div>
+            <div style="font-size:0.72rem; font-weight:600; color:var(--primary);">${esc(t('cloneCleanLabel'))} (24 kHz Isolated WAV):</div>
             <audio controls src="${cleanUrl}" style="width:100%; height:34px;"></audio>
             <details style="font-size:0.72rem; color:var(--text-muted);">
               <summary style="cursor:pointer;">${esc(t('cloneRawLabel'))}</summary>
@@ -2269,8 +2449,8 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
           <select class="select-input" data-sample-target style="width:auto; min-width:130px; font-size:0.74rem; padding:0.25rem 0.45rem;">
             ${LANGUAGES.map((l) => `<option value="${l.code}"${l.code === (s.targetLang || state.langCode) ? ' selected' : ''}>${esc(l.native)}</option>`).join('')}
           </select>
-          <a class="btn-secondary" style="font-size:0.75rem; padding:0.3rem 0.65rem;" href="${cleanUrl || rawUrl}" download="${esc(s.name)}${cleanUrl ? '-clean.wav' : '.webm'}">${esc(cleanUrl ? t('cloneDownloadWav') : t('btnDownload'))}</a>
-          ${!cleanUrl ? `<button type="button" class="btn-secondary" style="font-size:0.75rem; padding:0.3rem 0.65rem;" data-clean-now>${esc(t('cloneReClean'))}</button>` : ''}
+          <a class="btn-secondary" style="font-size:0.75rem; padding:0.3rem 0.65rem;" href="${cleanUrl || rawUrl}" download="${esc(s.name)}${cleanUrl ? '-isolated.wav' : '.webm'}">${esc(cleanUrl ? t('cloneDownloadWav') : t('btnDownload'))}</a>
+          <button type="button" class="btn-secondary" style="font-size:0.75rem; padding:0.3rem 0.65rem;" data-clean-now>🎙 ${cleanUrl ? 'फिर से साफ़ करें (Isolate)' : esc(t('cloneReClean'))}</button>
           <button type="button" class="btn-primary" style="font-size:0.75rem; padding:0.3rem 0.65rem;" data-clone-api>${esc(t('btnCloneApi'))}</button>
           <button type="button" class="btn-primary" style="font-size:0.75rem; padding:0.3rem 0.65rem;" data-use-studio>★ ${esc(t('cloneUseInStudio', 'Use in Studio'))}</button>
           <button type="button" class="btn-ghost" data-del-sample>${esc(t('btnDelete'))}</button>
@@ -2291,18 +2471,25 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       const cleanBtn = wrap.querySelector('[data-clean-now]');
       if (cleanBtn) {
         cleanBtn.addEventListener('click', async () => {
-          toast(t('cloneCleaningNow'));
-          const cb = await enhanceAudioForCloning(s.blob);
+          const mode = (els.cloneIsolationMode && els.cloneIsolationMode.value) || 'strict';
+          toast(`${t('cloneCleaningNow')} (${mode.toUpperCase()})`);
+          let rawStats = null;
+          try { rawStats = await analyzeAudioBlob(s.blob); } catch {}
+          const cb = await enhanceAudioForCloning(s.blob, mode);
           if (cb) {
             s.cleanBlob = cb;
+            s.isolationMode = mode;
             const st = await analyzeAudioBlob(cb);
-            s.duration = st.duration; s.rmsDb = st.rmsDb; s.snrDb = st.snrDb; s.f0Hz = st.f0Hz || 0; s.pitchEst = st.pitchEst || 1.0; s.genderHint = st.genderHint || 'male'; s.score = st.score; s.qualityKey = st.qualityKey; s.noiseKey = st.noiseKey;
+            s.snrGainDb = (rawStats && typeof rawStats.snrDb === 'number' && typeof st.snrDb === 'number')
+              ? +(st.snrDb - rawStats.snrDb).toFixed(1)
+              : null;
+            s.duration = st.duration; s.activeSec = st.activeSec; s.rmsDb = st.rmsDb; s.snrDb = st.snrDb; s.f0Hz = st.f0Hz || 0; s.pitchEst = st.pitchEst || 1.0; s.genderHint = st.genderHint || 'male'; s.score = st.score; s.qualityKey = st.qualityKey; s.noiseKey = st.noiseKey;
             await dbPut('samples', s);
             renderCloneSamples();
             if (window.SWARVAANI_AI_STUDIO && typeof window.SWARVAANI_AI_STUDIO.refreshVoices === 'function') {
               window.SWARVAANI_AI_STUDIO.refreshVoices();
             }
-            toast(t('cloneCleanedToast'));
+            toast(`${t('cloneCleanedToast')} (${mode.toUpperCase()})`);
           }
         });
       }

@@ -546,9 +546,22 @@
               <input type="checkbox" id="consentCheck" style="margin-top:0.2rem;" />
               <label for="consentCheck" data-i18n="cloneConsent"></label>
             </div>
-            <div class="consent-row" style="padding:0.55rem 0.7rem; background:var(--bg-soft); border:1px solid var(--primary); border-radius:var(--radius-sm);">
-              <input type="checkbox" id="cloneAutoCleanCheck" checked style="margin-top:0.2rem;" />
-              <label for="cloneAutoCleanCheck" style="font-weight:600; color:var(--text);" data-i18n="cloneAutoClean"></label>
+            <div class="consent-row" style="padding:0.55rem 0.7rem; background:var(--bg-soft); border:1px solid var(--primary); border-radius:var(--radius-sm); flex-direction:column; align-items:stretch; gap:0.45rem;">
+              <div style="display:flex; align-items:flex-start; gap:0.5rem;">
+                <input type="checkbox" id="cloneAutoCleanCheck" checked style="margin-top:0.2rem;" />
+                <label for="cloneAutoCleanCheck" style="font-weight:600; color:var(--text);" data-i18n="cloneAutoClean"></label>
+              </div>
+              <label style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; font-size:0.76rem; color:var(--text-muted); flex-wrap:wrap;">
+                <span style="font-weight:600; color:var(--primary);">🎙 बैकग्राउंड आवाज़ हटाने का स्तर (Voice Focus):</span>
+                <select id="cloneIsolationMode" class="select-input" style="width:auto; min-width:220px; font-size:0.75rem; padding:0.25rem 0.45rem;">
+                  <option value="strict" selected>Strict Voice Focus (बैकग्राउंड लगभग पूरी तरह बंद)</option>
+                  <option value="balanced">Balanced (साफ़ आवाज़ + हल्की प्राकृतिक साँस)</option>
+                  <option value="gentle">Gentle (केवल EQ — पहले से स्टूडियो रिकॉर्डिंग के लिए)</option>
+                </select>
+              </label>
+              <div style="font-size:0.7rem; color:var(--text-soft);">
+                STFT स्पेक्ट्रल नॉइज़ रिमूवल + स्पीच-बैंड (100Hz–9kHz) + VAD गेट पंखे, AC, हिस और कमरे का शोर हटाता है। *(अगर पास में कोई दूसरा व्यक्ति एक साथ तेज़ बोल रहा हो, तो उसके लिए शांत कमरा चुनें या ElevenLabs Voice Isolator / GPU DeepFilterNet का उपयोग करें।)*
+              </div>
             </div>
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:0.65rem;">
               <div class="control-group" style="margin:0;">

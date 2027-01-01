@@ -1397,6 +1397,36 @@ def _build_multipart_body(fields: dict[str, str], files: list[tuple[str, str, by
     return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
 
+def isolate_voice_ffmpeg(audio_bytes: bytes, filename: str, content_type: str) -> tuple[bytes, str, str, bool]:
+    """Run real ffmpeg spectral denoising + speech bandpass + noise gate before cloning upload."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return audio_bytes, filename, content_type, False
+
+    ext = os.path.splitext(filename or "voice.wav")[1] or ".wav"
+    with tempfile.TemporaryDirectory() as tmp:
+        in_path = os.path.join(tmp, f"in{ext}")
+        out_path = os.path.join(tmp, "isolated.wav")
+        with open(in_path, "wb") as f:
+            f.write(audio_bytes)
+        af = "highpass=f=100,lowpass=f=9000,afftdn=nr=20:nf=-30:tn=1,agate=threshold=0.015:ratio=6:attack=8:release=180,loudnorm=I=-16:TP=-1.5:LRA=11"
+        try:
+            subprocess.run(
+                [ffmpeg, "-y", "-i", in_path, "-ar", "24000", "-ac", "1", "-af", af, out_path],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=True,
+                timeout=90,
+            )
+            with open(out_path, "rb") as f:
+                cleaned = f.read()
+            if len(cleaned) > 1024:
+                return cleaned, "isolated.wav", "audio/wav", True
+        except Exception:
+            pass
+    return audio_bytes, filename, content_type, False
+
+
 def create_elevenlabs_clone(
     name: str,
     audio_bytes: bytes,
@@ -1418,11 +1448,14 @@ def create_elevenlabs_clone(
     if not audio_bytes or len(audio_bytes) < 1024:
         raise EngineError("Audio sample is too small for voice cloning", 400, "sample_too_small")
 
+    audio_bytes, filename, content_type, isolated_ffmpeg = isolate_voice_ffmpeg(audio_bytes, filename, content_type)
+
     clean_name = (name or "My Cloned Voice").strip()[:80]
     labels = json.dumps({
         "source_language": source_lang,
         "target_language": target_lang,
         "cross_lingual": str(source_lang != target_lang),
+        "voice_isolated_ffmpeg": str(isolated_ffmpeg),
         "app": "swarvaani",
     })
     body, ctype_header = _build_multipart_body(
@@ -1452,6 +1485,7 @@ def create_elevenlabs_clone(
     if not voice_id:
         raise UpstreamProviderError("ElevenLabs response did not contain voice_id", status=502)
 
+    iso_note = "ffmpeg afftdn+agate + ElevenLabs remove_background_noise" if isolated_ffmpeg else "ElevenLabs remove_background_noise"
     return profile_store.upsert({
         "name": clean_name,
         "provider": "elevenlabs",
@@ -1461,7 +1495,7 @@ def create_elevenlabs_clone(
         "gender_hint": gender_hint,
         "f0_hz": f0_hz,
         "is_cloned": True,
-        "notes": "Cloned via backend-proxied ElevenLabs API",
+        "notes": f"Cloned with background noise removal ({iso_note})",
     })
 
 
