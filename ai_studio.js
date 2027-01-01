@@ -115,11 +115,15 @@
     return `${e.label_hi} (${e.label_en})`;
   }
 
+  function defaultServerUrl() {
+    return (window.SWARVAANI_CONFIG && window.SWARVAANI_CONFIG.defaultBackendUrl) || 'http://localhost:8000';
+  }
+
   function getBaseUrl() {
-    let raw = ((els.serverUrl && els.serverUrl.value.trim()) || state.serverUrl || 'http://localhost:8000').trim();
+    let raw = ((els.serverUrl && els.serverUrl.value.trim()) || state.serverUrl || defaultServerUrl()).trim();
     if (!/^https?:\/\//i.test(raw)) {
       if (/^[a-zA-Z]+:/.test(raw)) {
-        raw = 'http://localhost:8000';
+        raw = defaultServerUrl();
       } else {
         raw = `http://${raw}`;
       }

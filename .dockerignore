@@ -1,0 +1,16 @@
+.git
+__pycache__/
+*.pyc
+.env
+*.env
+users.db
+users.db-*
+*.sqlite3
+profiles.json
+audio_cache/
+*.html
+*.css
+*.js
+*.svg
+*.json
+*.md

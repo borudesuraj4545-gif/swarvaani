@@ -1,0 +1,41 @@
+# Render Blueprint for SwarVaani AI Character Voice & Auth Backend
+# Deploy in 1 click on Render: New -> Blueprint -> connect this GitHub repository.
+services:
+  - type: web
+    name: swarvaani-api
+    runtime: docker
+    plan: starter
+    region: singapore
+    healthCheckPath: /health
+    autoDeploy: true
+    disk:
+      name: swarvaani-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: SWARVAANI_HOST
+        value: "0.0.0.0"
+      - key: SWARVAANI_DATA_DIR
+        value: /data
+      - key: SWARVAANI_CACHE_DIR
+        value: /data/audio_cache
+      - key: SWARVAANI_CORS_ORIGINS
+        value: "https://borudesuraj4545-gif.github.io"
+      - key: SWARVAANI_REQUIRE_AUTH
+        value: "0"
+      - key: SWARVAANI_RATE_LIMIT
+        value: "60"
+      - key: SWARVAANI_MAX_CACHE_MB
+        value: "250"
+      - key: ELEVENLABS_MODEL
+        value: "eleven_v3"
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SWARVAANI_API_KEY
+        sync: false

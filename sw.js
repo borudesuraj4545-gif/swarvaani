@@ -1,8 +1,9 @@
-const CACHE_NAME = 'swarvaani-shell-v6';
+const CACHE_NAME = 'swarvaani-shell-v7';
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css',
+  './config.js',
   './i18n.js',
   './data.js',
   './app.js',

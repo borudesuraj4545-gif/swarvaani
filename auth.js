@@ -35,7 +35,8 @@
 
   function getBaseUrl() {
     const h = window.SWARVAANI_HOOKS || {};
-    let raw = (h.getServerUrl ? h.getServerUrl() : 'http://localhost:8000').trim();
+    const def = (window.SWARVAANI_CONFIG && window.SWARVAANI_CONFIG.defaultBackendUrl) || 'http://localhost:8000';
+    let raw = (h.getServerUrl ? h.getServerUrl() : def).trim();
     if (!/^https?:\/\//i.test(raw)) raw = `http://${raw}`;
     return raw.replace(/\/+$/, '');
   }

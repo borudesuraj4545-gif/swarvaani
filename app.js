@@ -1652,7 +1652,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       let ext = targetFmt;
 
       if (state.apiConfig.provider === 'edgetts') {
-        const base = (state.apiConfig.serverUrl || 'http://localhost:8000').replace(/\/+$/, '');
+        const base = (state.apiConfig.serverUrl || (window.SWARVAANI_CONFIG && window.SWARVAANI_CONFIG.defaultBackendUrl) || 'http://localhost:8000').replace(/\/+$/, '');
         const plain = els.scriptInput.value.replace(/\[[^\]]+\]/g, ' ').trim();
         const hdrs = { 'Content-Type': 'application/json' };
         if (state.apiConfig.key) hdrs['X-API-Key'] = state.apiConfig.key;
@@ -1679,7 +1679,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
         ext = ct.includes('wav') || targetFmt === 'wav' ? 'wav' : (ct.includes('ogg') ? 'ogg' : (ct.includes('mp4') ? 'm4a' : (ct.includes('webm') ? 'webm' : 'mp3')));
       } else {
         // Secure backend proxy — third-party API keys (ELEVENLABS_API_KEY / OPENAI_API_KEY) live strictly on the server!
-        const base = (state.apiConfig.serverUrl || 'http://localhost:8000').replace(/\/+$/, '');
+        const base = (state.apiConfig.serverUrl || (window.SWARVAANI_CONFIG && window.SWARVAANI_CONFIG.defaultBackendUrl) || 'http://localhost:8000').replace(/\/+$/, '');
         const hdrs = { 'Content-Type': 'application/json' };
         if (state.apiConfig.key) hdrs['X-API-Key'] = state.apiConfig.key;
         const plain = els.scriptInput.value.replace(/\[[^\]]+\]/g, ' ').trim();
@@ -2523,7 +2523,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       }
       wrap.querySelector('[data-clone-api]').addEventListener('click', async () => {
         if (!els.consentCheck.checked) return toast(t('consentFirst'));
-        const base = (state.apiConfig.serverUrl || 'http://localhost:8000').replace(/\/+$/, '');
+        const base = (state.apiConfig.serverUrl || (window.SWARVAANI_CONFIG && window.SWARVAANI_CONFIG.defaultBackendUrl) || 'http://localhost:8000').replace(/\/+$/, '');
         try {
           toast('Uploading sample to backend cloning proxy…');
           const uploadBlob = s.cleanBlob || s.blob;
@@ -3012,11 +3012,12 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       });
     }
 
+    const defSrv = () => (window.SWARVAANI_CONFIG && window.SWARVAANI_CONFIG.defaultBackendUrl) || 'http://localhost:8000';
     const openModal = () => {
       els.apiProvider.value = state.apiConfig.provider;
       els.apiKeyInput.value = state.apiConfig.key || '';
       els.apiVoiceId.value = state.apiConfig.voiceId || '';
-      if (els.serverUrlInput) els.serverUrlInput.value = state.apiConfig.serverUrl || 'http://localhost:8000';
+      if (els.serverUrlInput) els.serverUrlInput.value = state.apiConfig.serverUrl || defSrv();
       syncApiFields(); els.exportModal.classList.add('open');
     };
     if (els.openSettingsBtn && els.settingsPanel) {
@@ -3037,7 +3038,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     els.btnUseBrowserEngine.addEventListener('click', () => { state.apiConfig = { provider: 'browser', key: '', voiceId: '', serverUrl: '' }; saveJSON(STORAGE.api, state.apiConfig); updateEngineBadge(); els.exportModal.classList.remove('open'); toast(t('toastReset')); });
     els.btnSaveApi.addEventListener('click', () => {
       const p = els.apiProvider.value, k = els.apiKeyInput.value.trim(), v = els.apiVoiceId.value.trim();
-      const sUrl = els.serverUrlInput ? els.serverUrlInput.value.trim() : 'http://localhost:8000';
+      const sUrl = els.serverUrlInput ? els.serverUrlInput.value.trim() : defSrv();
       state.apiConfig = { provider: p, key: k, voiceId: v, serverUrl: sUrl }; saveJSON(STORAGE.api, state.apiConfig); updateEngineBadge(); els.exportModal.classList.remove('open'); toast(t('toastSaved'));
     });
     els.btnClearApi.addEventListener('click', () => { state.apiConfig = { provider: 'browser', key: '', voiceId: '', serverUrl: '' }; saveJSON(STORAGE.api, state.apiConfig); els.apiProvider.value = 'browser'; els.apiKeyInput.value = ''; els.apiVoiceId.value = ''; syncApiFields(); updateEngineBadge(); toast(t('toastReset')); });
@@ -3054,10 +3055,11 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     getAllVoices,
     getClonedVoices,
     getLangCode: () => state.langCode,
-    getServerUrl: () => (state.apiConfig.serverUrl || 'http://localhost:8000').replace(/\/+$/, ''),
+    getServerUrl: () => (state.apiConfig.serverUrl || (window.SWARVAANI_CONFIG && window.SWARVAANI_CONFIG.defaultBackendUrl) || 'http://localhost:8000').replace(/\/+$/, ''),
     getServerApiKey: () => state.apiConfig.key || '',
     setServerUrl: (url) => {
-      state.apiConfig.serverUrl = (url || 'http://localhost:8000').trim();
+      const def = (window.SWARVAANI_CONFIG && window.SWARVAANI_CONFIG.defaultBackendUrl) || 'http://localhost:8000';
+      state.apiConfig.serverUrl = (url || def).trim();
       saveJSON(STORAGE.api, state.apiConfig);
       if (els.serverUrlInput) els.serverUrlInput.value = state.apiConfig.serverUrl;
     },
