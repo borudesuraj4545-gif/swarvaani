@@ -430,12 +430,65 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     return { rate, pitch, pauseMult: cad.pauseMult };
   }
 
+  // Tiny valid 1-sample silent PCM WAV used to unlock iOS Safari audio inside the user's tap gesture
+  const SILENT_WAV_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+  function getSharedAudio() {
+    if (!state._sharedAudio) {
+      const a = new Audio();
+      a.preload = 'auto';
+      a.playsInline = true;
+      a.setAttribute('playsinline', '');
+      state._sharedAudio = a;
+    }
+    return state._sharedAudio;
+  }
+  function unlockSharedAudio() {
+    try {
+      const a = getSharedAudio();
+      if (!a._svUnlocked) {
+        a.muted = true;
+        a.src = SILENT_WAV_URI;
+        const p = a.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            if (a.src === SILENT_WAV_URI) a.pause();
+            a.muted = false;
+            a._svUnlocked = true;
+          }).catch(() => { a.muted = false; });
+        } else {
+          a.muted = false;
+          a._svUnlocked = true;
+        }
+      }
+    } catch {}
+  }
+  function showLiveAudioPlayer(src, label) {
+    let bar = document.getElementById('svLiveAudioBar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'svLiveAudioBar';
+      bar.style.cssText = 'position:fixed; left:50%; bottom:16px; transform:translateX(-50%); z-index:9999; width:min(94vw,460px); background:var(--surface,#fff); color:var(--text,#111); border:2px solid var(--primary,#ea580c); border-radius:14px; padding:0.55rem 0.75rem; box-shadow:0 12px 30px rgba(0,0,0,0.22); display:flex; flex-direction:column; gap:0.35rem;';
+      bar.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;font-size:0.78rem;font-weight:700;"><span data-sv-lbl style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span><button type="button" data-sv-close aria-label="Close" style="background:none;border:none;color:inherit;font-size:1rem;cursor:pointer;padding:0 0.25rem;">✕</button></div><audio data-sv-audio controls playsinline style="width:100%;height:36px;"></audio>`;
+      bar.querySelector('[data-sv-close]').addEventListener('click', () => {
+        const el = bar.querySelector('[data-sv-audio]');
+        try { el.pause(); } catch {}
+        bar.style.display = 'none';
+      });
+      document.body.appendChild(bar);
+    }
+    bar.style.display = 'flex';
+    bar.querySelector('[data-sv-lbl]').textContent = label || 'SwarVaani AI Audio';
+    const aud = bar.querySelector('[data-sv-audio]');
+    aud.src = src;
+    state.currentAudio = aud;
+    return aud;
+  }
+
   async function playArtistPromo(ch) {
     if (!ch) return;
     state.stopReq = false;
     if (state.currentAudio) {
       try { state.currentAudio.pause(); } catch {}
-      state.currentAudio = null;
     }
     const langObj = getLang(state.langCode);
     const nm = window.SWARVAANI_I18N.getCharName(ch, state.langCode);
@@ -446,14 +499,17 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     const hum = humanizeProsody(ch, line, 0);
 
     // If a real backend server provider is active (edgetts / openai / elevenlabs),
-    // play the real artist-shaped neural audio (with ffmpeg formant/EQ or distinct OpenAI/ElevenLabs voices)!
+    // unlock audio synchronously inside the tap gesture (crucial for iOS Safari!) and play the real Render MP3.
     if (state.apiConfig && state.apiConfig.provider && state.apiConfig.provider !== 'browser') {
+      unlockSharedAudio();
       const base = (state.apiConfig.serverUrl || (window.SWARVAANI_CONFIG && window.SWARVAANI_CONFIG.defaultBackendUrl) || 'http://localhost:8000').replace(/\/+$/, '');
       const hdrs = { 'Content-Type': 'application/json' };
       if (state.apiConfig.key) hdrs['X-API-Key'] = state.apiConfig.key;
       const tok = window.SWARVAANI_AUTH && window.SWARVAANI_AUTH.getToken ? window.SWARVAANI_AUTH.getToken() : '';
       if (tok) hdrs['X-Session-Token'] = tok;
-      if (els.playerStatus) els.playerStatus.textContent = `${nm} (AI)…`;
+      if (els.playerStatus) els.playerStatus.textContent = `${nm} (Render AI)…`;
+      if (els.activeEmotionLabel) els.activeEmotionLabel.textContent = `${nm} · ${styleLbl} · लोड हो रहा है…`;
+      let meta = null;
       try {
         const res = await fetch(`${base}/api/synthesize-line`, {
           method: 'POST',
@@ -472,19 +528,37 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
             format: 'mp3'
           })
         });
-        const meta = await res.json().catch(() => ({}));
-        if (res.ok && meta.audio_url) {
-          const audio = new Audio(`${base}${meta.audio_url}`);
-          state.currentAudio = audio;
-          if (els.activeEmotionLabel) els.activeEmotionLabel.textContent = `${nm} · ${styleLbl} · ${meta.provider_used}${meta.timbre_shaped ? ' + FFmpeg Timbre' : ''}`;
-          if (els.playerStatus) els.playerStatus.textContent = `${nm} 🔊`;
-          audio.onended = () => { if (els.playerStatus) els.playerStatus.textContent = t('statusReady'); };
-          await audio.play();
+        meta = await res.json().catch(() => ({}));
+        if (!res.ok || !meta.audio_url) {
+          toast(meta.error || 'Render AI उपलब्ध नहीं — ब्राउज़र प्रीव्यू चल रहा है');
+          meta = null;
+        }
+      } catch {
+        toast('Render AI से संपर्क नहीं — ब्राउज़र प्रीव्यू चल रहा है');
+        meta = null;
+      }
+      if (meta && meta.audio_url) {
+        const fullUrl = `${base}${meta.audio_url}`;
+        const durSec = meta.duration_ms ? ` · ${(meta.duration_ms / 1000).toFixed(1)}s` : '';
+        const badge = `${nm} · ${styleLbl} · Render AI (${meta.provider_used}${meta.timbre_shaped ? ' + FFmpeg' : ''})${durSec}`;
+        if (els.activeEmotionLabel) els.activeEmotionLabel.textContent = badge;
+        if (els.playerStatus) els.playerStatus.textContent = `${nm} 🔊 Render AI`;
+        const shared = getSharedAudio();
+        shared.muted = false;
+        shared.src = fullUrl;
+        shared.onended = () => { if (els.playerStatus) els.playerStatus.textContent = t('statusReady'); };
+        state.currentAudio = shared;
+        try {
+          await shared.play();
+          return;
+        } catch {
+          // NEVER fall back to speechSynthesis when Render returned real audio!
+          // Show a visible 1-tap <audio controls> player bar (especially helpful on iOS Safari).
+          const barAud = showLiveAudioPlayer(fullUrl, `▶ ${badge}`);
+          barAud.play().catch(() => {});
+          toast(`▶ ${nm} तैयार है — नीचे Play दबाएँ`);
           return;
         }
-        toast(meta.error || 'Backend unavailable — using browser voice preview');
-      } catch {
-        toast('Backend offline — using browser voice preview');
       }
     }
 
@@ -1712,8 +1786,9 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
 
   async function playCustomAPI() {
     stopSpeech();
+    unlockSharedAudio();
     const targetFmt = (els.exportFormatSelect && els.exportFormatSelect.value) || 'mp3';
-    setTransport(true, false, `AI / Neural (${targetFmt.toUpperCase()})…`);
+    setTransport(true, false, `Render AI (${targetFmt.toUpperCase()})…`);
     els.btnPlay.disabled = true;
     try {
       let outBlob = null;
@@ -1765,13 +1840,23 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       const url = triggerDownload(outBlob, `swarvaani-${state.langCode}-${Date.now()}.${ext}`, true);
       if (state.currentAudioUrl) URL.revokeObjectURL(state.currentAudioUrl);
       state.currentAudioUrl = url;
-      const audio = new Audio(url);
-      state.currentAudio = audio;
-      audio.onended = () => {
+      const nm = activeCh ? window.SWARVAANI_I18N.getCharName(activeCh, state.langCode) : 'SwarVaani';
+      const label = `${nm} · Render AI (${meta.provider_used}${meta.timbre_shaped ? ' + FFmpeg' : ''})`;
+      const shared = getSharedAudio();
+      shared.muted = false;
+      shared.src = url;
+      state.currentAudio = shared;
+      shared.onended = () => {
         if (state.currentAudioUrl === url) { URL.revokeObjectURL(url); state.currentAudioUrl = null; }
         setTransport(false, false, `${ext.toUpperCase()} ✓`);
       };
-      await audio.play().catch(() => {});
+      try {
+        await shared.play();
+      } catch {
+        const barAud = showLiveAudioPlayer(url, `▶ ${label}`);
+        barAud.play().catch(() => {});
+        setTransport(false, false, `▶ ${ext.toUpperCase()} तैयार`);
+      }
       toast(typeof t('downloadedToast') === 'function' ? t('downloadedToast')(ext) : `${ext.toUpperCase()}`);
     } catch (e) {
       setTransport(false, false, `Error: ${e.message}`);

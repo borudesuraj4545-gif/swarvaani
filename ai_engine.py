@@ -1809,7 +1809,8 @@ def _synth_edgetts(text: str, lang: str, voice_id: str, gender_hint: str, emo: d
 
     asyncio.run(_run())
     if artist_profile:
-        apply_timbre_ffmpeg(out_path, artist_profile.get("formant", 1.0), artist_profile.get("eq", ""), "mp3")
+        return apply_timbre_ffmpeg(out_path, artist_profile.get("formant", 1.0), artist_profile.get("eq", ""), "mp3")
+    return False
 
 
 def synthesize_line(req: dict, profile_store: ProfileStore, cache_dir: str | None = None) -> dict:
@@ -1874,6 +1875,7 @@ def synthesize_line(req: dict, profile_store: ProfileStore, cache_dir: str | Non
     out_path = _safe_clip_path(clip_id, out_dir)
 
     cached = os.path.exists(out_path) and os.path.getsize(out_path) > 0 and not force_regen
+    timbre_shaped = bool(provider == "edgetts" and artist_profile and shutil.which("ffmpeg"))
     if not cached:
         tmp_path = f"{out_path}.tmp"
         try:
@@ -1882,7 +1884,7 @@ def synthesize_line(req: dict, profile_store: ProfileStore, cache_dir: str | Non
             elif provider == "openai":
                 _synth_openai(text, voice_id, emo, intensity, speed, personality, tmp_path, ext)
             else:
-                _synth_edgetts(text, lang, voice_id, gender_hint, emo, intensity, pitch, speed, volume, tmp_path, artist_profile=artist_profile)
+                timbre_shaped = _synth_edgetts(text, lang, voice_id, gender_hint, emo, intensity, pitch, speed, volume, tmp_path, artist_profile=artist_profile)
             os.replace(tmp_path, out_path)
             prune_audio_cache(out_dir)
         finally:
@@ -1898,7 +1900,7 @@ def synthesize_line(req: dict, profile_store: ProfileStore, cache_dir: str | Non
         "format": ext,
         "provider_used": provider,
         "artist_id": artist_id,
-        "timbre_shaped": bool(provider == "edgetts" and artist_profile and shutil.which("ffmpeg")),
+        "timbre_shaped": timbre_shaped,
         "emotion": emotion_id,
         "intensity": intensity,
         "cached": cached,

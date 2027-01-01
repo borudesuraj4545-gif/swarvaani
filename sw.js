@@ -1,14 +1,8 @@
-const CACHE_NAME = 'swarvaani-shell-v9';
+const CACHE_NAME = 'swarvaani-shell-v10';
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css',
-  './config.js',
-  './i18n.js',
-  './data.js',
-  './app.js',
-  './ai_studio.js',
-  './auth.js',
   './manifest.json',
   './icon.svg'
 ];
@@ -36,16 +30,14 @@ self.addEventListener('fetch', (event) => {
   // Only cache same-origin static app shell assets; never cache API responses, health checks, or audio streams
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname === '/health' || url.pathname === '/tts') return;
+  // Network-first so mobile/iOS browsers immediately receive updates, falling back to cache offline
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const network = fetch(req).then((res) => {
-        if (res && res.ok && res.type === 'basic') {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
-        }
-        return res;
-      }).catch(() => cached);
-      return cached || network;
-    })
+    fetch(req).then((res) => {
+      if (res && res.ok && res.type === 'basic') {
+        const clone = res.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+      }
+      return res;
+    }).catch(() => caches.match(req, { ignoreSearch: true }))
   );
 });
