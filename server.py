@@ -72,12 +72,16 @@ _rate_hits: dict[str, deque[float]] = defaultdict(deque)
 
 
 def check_rate_limit(client_ip: str, limit: int = RATE_LIMIT_PER_MIN, now: float | None = None) -> tuple[bool, int]:
-    """Sliding 60-second per-IP rate limiter. Returns (allowed, retry_after_sec)."""
+    """Sliding 60-second per-IP rate limiter with stale-key pruning. Returns (allowed, retry_after_sec)."""
     if limit <= 0:
         return True, 0
     ts = time.monotonic() if now is None else now
     cutoff = ts - 60.0
     with _rate_lock:
+        if len(_rate_hits) > 512:
+            stale = [ip for ip, dq in _rate_hits.items() if not dq or dq[-1] <= cutoff]
+            for ip in stale:
+                del _rate_hits[ip]
         q = _rate_hits[client_ip]
         while q and q[0] <= cutoff:
             q.popleft()
@@ -244,6 +248,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-API-Key, Authorization")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+        self.send_header("Access-Control-Expose-Headers", "Content-Disposition, X-SwarVaani-Duration-Ms, X-SwarVaani-Chunks, X-SwarVaani-Fallback, X-SwarVaani-Warning, Retry-After")
 
     def _send_json(self, status: int, payload: dict, extra_headers: dict | None = None):
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -418,6 +423,10 @@ class Handler(BaseHTTPRequestHandler):
                     if not file_entry:
                         raise ai_engine.EngineError("Missing audio file upload", 400, "missing_audio")
                     fname, fmime, fbytes = file_entry
+                    try:
+                        f0_val = float(fields.get("f0_hz") or 0)
+                    except (TypeError, ValueError) as exc:
+                        raise ai_engine.EngineError("Invalid f0_hz value", 400, "invalid_f0") from exc
                     prof = ai_engine.create_elevenlabs_clone(
                         name=fields.get("name", "My Cloned Voice"),
                         audio_bytes=fbytes,
@@ -425,7 +434,7 @@ class Handler(BaseHTTPRequestHandler):
                         content_type=fmime,
                         source_lang=fields.get("source_lang", "hi-IN"),
                         target_lang=fields.get("target_lang", "hi-IN"),
-                        f0_hz=float(fields.get("f0_hz") or 0),
+                        f0_hz=f0_val,
                         gender_hint=fields.get("gender_hint", "male"),
                         profile_store=PROFILE_STORE,
                     )
@@ -436,7 +445,14 @@ class Handler(BaseHTTPRequestHandler):
                         raise ai_engine.EngineError("Missing audio_base64 or multipart file", 400, "missing_audio")
                     if "," in b64 and b64.startswith("data:"):
                         b64 = b64.split(",", 1)[1]
-                    audio_bytes = base64.b64decode(b64)
+                    try:
+                        audio_bytes = base64.b64decode(b64, validate=True)
+                    except Exception as exc:
+                        raise ai_engine.EngineError("Invalid base64 audio payload", 400, "invalid_base64") from exc
+                    try:
+                        f0_val = float(body.get("f0_hz") or 0)
+                    except (TypeError, ValueError) as exc:
+                        raise ai_engine.EngineError("Invalid f0_hz value", 400, "invalid_f0") from exc
                     prof = ai_engine.create_elevenlabs_clone(
                         name=str(body.get("name") or "My Cloned Voice"),
                         audio_bytes=audio_bytes,
@@ -444,7 +460,7 @@ class Handler(BaseHTTPRequestHandler):
                         content_type=str(body.get("content_type") or "audio/wav"),
                         source_lang=str(body.get("source_lang") or "hi-IN"),
                         target_lang=str(body.get("target_lang") or "hi-IN"),
-                        f0_hz=float(body.get("f0_hz") or 0),
+                        f0_hz=f0_val,
                         gender_hint=str(body.get("gender_hint") or "male"),
                         profile_store=PROFILE_STORE,
                     )
@@ -460,15 +476,25 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/export-mix":
                 body = self._read_json()
                 items = body.get("items") or []
+                if not isinstance(items, list):
+                    raise ai_engine.EngineError("items must be an array", 400, "invalid_items")
                 fmt = str(body.get("format") or "wav").lower()
-                bg_silence_ms = int(body.get("background_silence_ms") or 0)
-                master_vol = float(body.get("master_volume", 1.0))
+                try:
+                    raw_bg = body.get("background_silence_ms")
+                    bg_silence_ms = 0 if raw_bg is None else int(raw_bg)
+                    raw_mv = body.get("master_volume")
+                    master_vol = 1.0 if raw_mv is None else float(raw_mv)
+                except (TypeError, ValueError) as exc:
+                    raise ai_engine.EngineError("Invalid background_silence_ms or master_volume", 400, "invalid_number") from exc
                 safe_name = re.sub(r"[^a-zA-Z0-9_-]", "", str(body.get("filename") or "swarvaani-story")) or "swarvaani-story"
                 data, mime, ext, dur_ms = ai_engine.export_mix(items, fmt, bg_silence_ms, master_vol)
-                self._send_bytes(200, data, mime, {
+                hdrs = {
                     "Content-Disposition": f'attachment; filename="{safe_name}.{ext}"',
                     "X-SwarVaani-Duration-Ms": str(dur_ms if dur_ms is not None else ""),
-                })
+                }
+                if ext == "mp3" and not shutil.which("ffmpeg"):
+                    hdrs["X-SwarVaani-Warning"] = "Raw MP3 concat without ffmpeg skips pause and volume adjustments."
+                self._send_bytes(200, data, mime, hdrs)
                 return
 
             # Legacy POST /tts (backwards-compatible)

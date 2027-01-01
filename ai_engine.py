@@ -1489,6 +1489,45 @@ def _safe_clip_path(clip_id: str, cache_dir: str | None = None) -> str:
     return full
 
 
+def prune_audio_cache(cache_dir: str | None = None, max_mb: float | None = None) -> int:
+    """Remove oldest cached audio clips when cache size exceeds SWARVAANI_MAX_CACHE_MB (default 250 MB)."""
+    cdir = cache_dir or get_cache_dir()
+    if not os.path.isdir(cdir):
+        return 0
+    if max_mb is None:
+        try:
+            max_mb = max(10.0, float(os.environ.get("SWARVAANI_MAX_CACHE_MB", "250")))
+        except ValueError:
+            max_mb = 250.0
+    limit_bytes = int(max_mb * 1024 * 1024)
+    entries = []
+    total = 0
+    for name in os.listdir(cdir):
+        if not CLIP_ID_RE.match(name):
+            continue
+        p = os.path.join(cdir, name)
+        try:
+            st = os.stat(p)
+            entries.append((st.st_mtime, st.st_size, p))
+            total += st.st_size
+        except OSError:
+            continue
+    if total <= limit_bytes:
+        return 0
+    entries.sort(key=lambda x: x[0])
+    removed = 0
+    for _, size, p in entries:
+        if total <= limit_bytes:
+            break
+        try:
+            os.remove(p)
+            total -= size
+            removed += 1
+        except OSError:
+            continue
+    return removed
+
+
 # ---------------------------------------------------------------------------
 # Per-Line Real Synthesis (Cached!)
 # ---------------------------------------------------------------------------
@@ -1697,6 +1736,7 @@ def synthesize_line(req: dict, profile_store: ProfileStore, cache_dir: str | Non
             else:
                 _synth_edgetts(text, lang, voice_id, gender_hint, emo, intensity, pitch, speed, volume, tmp_path)
             os.replace(tmp_path, out_path)
+            prune_audio_cache(out_dir)
         finally:
             if os.path.exists(tmp_path):
                 try:

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'swarvaani-shell-v4';
+const CACHE_NAME = 'swarvaani-shell-v5';
 const APP_SHELL = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const APP_SHELL = [
   './i18n.js',
   './data.js',
   './app.js',
+  './ai_studio.js',
   './manifest.json',
   './icon.svg'
 ];
@@ -30,8 +31,9 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // Only cache same-origin app shell assets; never intercept external TTS API calls
+  // Only cache same-origin static app shell assets; never cache API responses, health checks, or audio streams
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/') || url.pathname === '/health' || url.pathname === '/tts') return;
   event.respondWith(
     caches.match(req).then((cached) => {
       const network = fetch(req).then((res) => {

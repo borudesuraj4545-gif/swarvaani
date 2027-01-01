@@ -116,7 +116,14 @@
   }
 
   function getBaseUrl() {
-    const raw = (els.serverUrl && els.serverUrl.value.trim()) || state.serverUrl || 'http://localhost:8000';
+    let raw = ((els.serverUrl && els.serverUrl.value.trim()) || state.serverUrl || 'http://localhost:8000').trim();
+    if (!/^https?:\/\//i.test(raw)) {
+      if (/^[a-zA-Z]+:/.test(raw)) {
+        raw = 'http://localhost:8000';
+      } else {
+        raw = `http://${raw}`;
+      }
+    }
     return raw.replace(/\/+$/, '');
   }
 
@@ -509,11 +516,26 @@
         </label>
       `;
 
-      card.querySelector('[data-char-voice]').addEventListener('change', (e) => applyVoiceSelectionToChar(ch, e.target.value));
-      card.querySelector('[data-pitch]').addEventListener('input', (e) => { ch.pitch = parseFloat(e.target.value); card.querySelector('[data-lbl-pitch]').textContent = ch.pitch.toFixed(2); });
-      card.querySelector('[data-speed]').addEventListener('input', (e) => { ch.speed = parseFloat(e.target.value); card.querySelector('[data-lbl-speed]').textContent = ch.speed.toFixed(2) + '×'; });
-      card.querySelector('[data-intensity]').addEventListener('input', (e) => { ch.intensity = parseFloat(e.target.value); card.querySelector('[data-lbl-int]').textContent = Math.round(ch.intensity * 100) + '%'; });
-      card.querySelector('[data-expr]').addEventListener('input', (e) => { ch.emotional_expression = parseFloat(e.target.value); card.querySelector('[data-lbl-expr]').textContent = Math.round(ch.emotional_expression * 100) + '%'; });
+      const markCharStale = () => {
+        state.lines.filter((l) => l.character_id === ch.id && l.clip_id).forEach((l) => {
+          l.clip_id = '';
+          l.audio_url = '';
+          l.stale = true;
+        });
+        renderTimeline();
+      };
+
+      card.querySelector('[data-char-voice]').addEventListener('change', (e) => {
+        applyVoiceSelectionToChar(ch, e.target.value);
+        card.querySelector('[data-pitch]').value = ch.pitch;
+        card.querySelector('[data-lbl-pitch]').textContent = ch.pitch.toFixed(2);
+        renderClonedVoicesBar();
+        markCharStale();
+      });
+      card.querySelector('[data-pitch]').addEventListener('input', (e) => { ch.pitch = parseFloat(e.target.value); card.querySelector('[data-lbl-pitch]').textContent = ch.pitch.toFixed(2); markCharStale(); });
+      card.querySelector('[data-speed]').addEventListener('input', (e) => { ch.speed = parseFloat(e.target.value); card.querySelector('[data-lbl-speed]').textContent = ch.speed.toFixed(2) + '×'; markCharStale(); });
+      card.querySelector('[data-intensity]').addEventListener('input', (e) => { ch.intensity = parseFloat(e.target.value); card.querySelector('[data-lbl-int]').textContent = Math.round(ch.intensity * 100) + '%'; markCharStale(); });
+      card.querySelector('[data-expr]').addEventListener('input', (e) => { ch.emotional_expression = parseFloat(e.target.value); card.querySelector('[data-lbl-expr]').textContent = Math.round(ch.emotional_expression * 100) + '%'; markCharStale(); });
       card.querySelector('[data-delivery]').addEventListener('input', (e) => { ch.vocal_delivery = e.target.value; });
       card.querySelector('[data-accent]').addEventListener('input', (e) => { ch.accent_pronunciation = e.target.value; });
       card.querySelector('[data-personality]').addEventListener('input', (e) => { ch.personality = e.target.value; });
@@ -553,6 +575,10 @@
         ? `<div class="ais-shift-row">${line.intra_sentence_shifts.map((s) => `<span class="ais-shift-chip">${esc(s.emotion)}: ${esc(s.text.slice(0, 28))}${s.text.length > 28 ? '…' : ''}</span>`).join('')}</div>`
         : '';
 
+      const metaStatus = line.clip_id
+        ? `✓ ${esc(line.provider_used)} ${line.duration_ms ? `· ${(line.duration_ms / 1000).toFixed(2)}s` : ''}`
+        : (line.stale ? 'Needs Regen (edited)' : 'Not generated');
+
       card.innerHTML = `
         <div class="ais-line-top">
           <div class="ais-line-badges">
@@ -561,14 +587,14 @@
             <span class="badge-small badge-api">${esc(line.speaker)}</span>
             <span class="ais-line-status">${esc(line.reason || '')}</span>
           </div>
-          <span class="ais-line-status" data-clip-meta>${line.clip_id ? `✓ ${esc(line.provider_used)} ${line.duration_ms ? `· ${(line.duration_ms / 1000).toFixed(2)}s` : ''}` : 'Not generated'}</span>
+          <span class="ais-line-status" data-clip-meta>${metaStatus}</span>
         </div>
         <textarea class="ais-line-text" data-line-text>${esc(line.text)}</textarea>
         ${shifts}
         <div class="ais-line-controls">
           <label class="ais-mini-field"><span>Emotion (22 supported)</span><select class="select-input" style="font-size:0.76rem; padding:0.28rem 0.45rem;" data-line-emo>${emoOpts}</select></label>
           <label class="ais-mini-field"><span>Intensity (<strong data-lbl-li>${Math.round(line.intensity * 100)}%</strong>)</span><input type="range" class="range-input" min="0.1" max="1" step="0.05" value="${line.intensity}" data-line-int /></label>
-          <label class="ais-mini-field"><span>Volume (<strong data-lbl-lv>${Math.round(line.volume * 100)}%</strong>)</span><input type="range" class="range-input" min="0.1" max="1.5" step="0.05" value="${line.volume}" data-line-vol /></label>
+          <label class="ais-mini-field"><span>Volume (<strong data-lbl-lv>${Math.round(line.volume * 100)}%</strong>)</span><input type="range" class="range-input" min="0" max="1.5" step="0.05" value="${line.volume}" data-line-vol /></label>
           <label class="ais-mini-field"><span>Pause ms</span><input type="number" class="text-input" style="font-size:0.74rem; padding:0.25rem 0.4rem;" min="0" max="5000" step="50" value="${line.pause_after_ms}" data-line-pause /></label>
           <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
             <button type="button" class="btn-primary" style="font-size:0.74rem; padding:0.34rem 0.65rem;" data-regen-line>↻ Regen</button>
@@ -577,11 +603,26 @@
         </div>
       `;
 
-      card.querySelector('[data-line-text]').addEventListener('input', (e) => { line.text = e.target.value; line.clip_id = ''; card.classList.remove('has-audio'); card.querySelector('[data-play-line]').disabled = true; });
-      card.querySelector('[data-line-emo]').addEventListener('change', (e) => { line.emotion = e.target.value; });
-      card.querySelector('[data-line-int]').addEventListener('input', (e) => { line.intensity = parseFloat(e.target.value); card.querySelector('[data-lbl-li]').textContent = Math.round(line.intensity * 100) + '%'; });
+      const markLineStale = () => {
+        if (!line.clip_id) return;
+        line.clip_id = '';
+        line.audio_url = '';
+        line.stale = true;
+        card.classList.remove('has-audio');
+        card.querySelector('[data-play-line]').disabled = true;
+        const m = card.querySelector('[data-clip-meta]');
+        if (m) m.textContent = 'Needs Regen (edited)';
+      };
+
+      card.querySelector('[data-line-text]').addEventListener('input', (e) => { line.text = e.target.value; markLineStale(); });
+      card.querySelector('[data-line-emo]').addEventListener('change', (e) => { line.emotion = e.target.value; markLineStale(); });
+      card.querySelector('[data-line-int]').addEventListener('input', (e) => { line.intensity = parseFloat(e.target.value); card.querySelector('[data-lbl-li]').textContent = Math.round(line.intensity * 100) + '%'; markLineStale(); });
       card.querySelector('[data-line-vol]').addEventListener('input', (e) => { line.volume = parseFloat(e.target.value); card.querySelector('[data-lbl-lv]').textContent = Math.round(line.volume * 100) + '%'; });
-      card.querySelector('[data-line-pause]').addEventListener('change', (e) => { line.pause_after_ms = Math.max(0, parseInt(e.target.value, 10) || 0); });
+      card.querySelector('[data-line-pause]').addEventListener('change', (e) => {
+        const parsed = parseInt(e.target.value, 10);
+        line.pause_after_ms = Number.isFinite(parsed) ? Math.max(0, Math.min(5000, parsed)) : 0;
+        e.target.value = line.pause_after_ms;
+      });
       card.querySelector('[data-regen-line]').addEventListener('click', () => synthesizeOneLine(line, true, true));
       card.querySelector('[data-play-line]').addEventListener('click', () => playClip(line));
       els.timeline.appendChild(card);
@@ -648,9 +689,15 @@
 
   function playClip(line) {
     if (!line.audio_url) return notify('Generate this line first.');
+    if (state.currentLineAudio) {
+      try { state.currentLineAudio.pause(); } catch {}
+      state.currentLineAudio = null;
+    }
     const url = `${getBaseUrl()}${line.audio_url}`;
     const audio = new Audio(url);
-    audio.volume = Math.max(0, Math.min(1, line.volume || 1));
+    const vol = Number.isFinite(line.volume) ? line.volume : 1;
+    audio.volume = Math.max(0, Math.min(1, vol));
+    state.currentLineAudio = audio;
     audio.play().catch((err) => notify(`Playback error: ${err.message}`));
   }
 
@@ -686,10 +733,13 @@
   async function exportMix(targetLines, filename, previewOnly = false) {
     const ready = targetLines.filter((l) => l.clip_id);
     if (!ready.length) return notify('Generate at least one dialogue line first.');
+    const skipped = targetLines.length - ready.length;
     showError('');
     const fmt = (els.exportFormat && els.exportFormat.value) || 'wav';
-    const bgMs = parseInt((els.bgSilenceMs && els.bgSilenceMs.value) || '0', 10) || 0;
-    const mVol = parseFloat((els.masterVol && els.masterVol.value) || '1') || 1;
+    const parsedBg = parseInt(els.bgSilenceMs ? els.bgSilenceMs.value : '0', 10);
+    const bgMs = Number.isFinite(parsedBg) ? Math.max(0, Math.min(5000, parsedBg)) : 0;
+    const parsedMv = parseFloat(els.masterVol ? els.masterVol.value : '1');
+    const mVol = Number.isFinite(parsedMv) ? Math.max(0, Math.min(1.5, parsedMv)) : 1;
     try {
       const res = await fetch(`${getBaseUrl()}/api/export-mix`, {
         method: 'POST',
@@ -701,9 +751,9 @@
           filename,
           items: ready.map((l) => ({
             clip_id: l.clip_id,
-            volume: l.volume || 1,
-            breath_before_ms: l.breath_before_ms || 0,
-            pause_after_ms: l.pause_after_ms || 300
+            volume: Number.isFinite(l.volume) ? l.volume : 1,
+            breath_before_ms: Number.isFinite(l.breath_before_ms) ? l.breath_before_ms : 0,
+            pause_after_ms: Number.isFinite(l.pause_after_ms) ? l.pause_after_ms : 300
           }))
         })
       });
@@ -711,6 +761,9 @@
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || `HTTP ${res.status}`);
       }
+      const warnHdr = res.headers.get('X-SwarVaani-Warning') || '';
+      const ct = res.headers.get('Content-Type') || '';
+      const realExt = ct.includes('mpeg') ? 'mp3' : (ct.includes('wav') ? 'wav' : fmt);
       const blob = await res.blob();
       if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
       const url = URL.createObjectURL(blob);
@@ -723,13 +776,19 @@
       if (!previewOnly) {
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${filename}.${fmt}`;
+        a.download = `${filename}.${realExt}`;
         document.body.appendChild(a);
         a.click();
         a.remove();
-        notify(`Downloaded ${filename}.${fmt} ✓`);
+        notify(`Downloaded ${filename}.${realExt} ✓${skipped ? ` (${skipped} ungenerated line skipped)` : ''}`);
       } else {
-        notify('Preview ready ✓');
+        notify(`Preview ready ✓${skipped ? ` (${skipped} ungenerated line skipped)` : ''}`);
+      }
+      if (warnHdr || skipped > 0) {
+        const notes = [];
+        if (skipped > 0) notes.push(`Note: ${skipped} ungenerated/edited line(s) were skipped in this export.`);
+        if (warnHdr) notes.push(warnHdr);
+        showError(notes.join(' · '));
       }
     } catch (err) {
       showError(`Export failed: ${err.message}`);
@@ -806,6 +865,32 @@
     }
   }
 
+  const NAV_LABELS = {
+    'hi': 'AI कैरेक्टर स्टूडियो',
+    'mr': 'AI कॅरेक्टर स्टुडिओ',
+    'en': 'AI Character Studio',
+    'ur': 'AI کریکٹر اسٹوڈیو',
+    'bn': 'AI ক্যারেক্টার স্টুডিও',
+    'gu': 'AI કેરેક્ટર સ્ટુડિયો',
+    'ta': 'AI கதாபாத்திர ஸ்டுடியோ',
+    'te': 'AI క్యారెక్టర్ స్టూడియో',
+    'kn': 'AI ಕ್ಯಾರೆಕ್ಟರ್ ಸ್ಟುಡಿಯೋ',
+    'ml': 'AI ക്യാരക്ടർ സ്റ്റുഡിയോ',
+    'pa': 'AI ਕੈਰੈਕਟਰ ਸਟੂਡੀਓ',
+    'or': 'AI କ୍ୟାରେକ୍ଟର ଷ୍ଟୁଡିଓ',
+    'as': 'AI কেৰেক্টাৰ ষ্টুডিঅ’',
+    'ne': 'AI क्यारेक्टर स्टुडियो',
+    'sa': 'AI चरित्र स्टूडियो',
+    'bho': 'AI कैरेक्टर स्टूडियो'
+  };
+
+  function onLanguageChange(code) {
+    const base = String(code || getLang() || 'hi-IN').split('-')[0].toLowerCase();
+    const navBtn = document.getElementById('navAiStudioBtn');
+    if (navBtn) navBtn.textContent = NAV_LABELS[base] || NAV_LABELS.en;
+    if (state.lines.length) renderTimeline();
+  }
+
   function refreshVoices() {
     populateBulkVoiceSelect();
     renderCharacters();
@@ -823,12 +908,18 @@
     els.scriptInput.value = SAMPLE_SCRIPTS.horror;
     populateBulkVoiceSelect();
     renderCapPills();
+    onLanguageChange(getLang());
     bindEvents();
+    window.addEventListener('beforeunload', () => {
+      if (state.previewUrl) { URL.revokeObjectURL(state.previewUrl); state.previewUrl = null; }
+      if (state.currentLineAudio) { try { state.currentLineAudio.pause(); } catch {} }
+    });
   }
 
   window.SWARVAANI_AI_STUDIO = {
     refreshProfiles: () => refreshProfiles(true),
     refreshVoices,
+    onLanguageChange,
     buildVoiceOptions,
     getAllClonedChoices,
     applyVoiceSelectionToChar,

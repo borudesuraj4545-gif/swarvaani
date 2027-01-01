@@ -339,6 +339,9 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     if (document.getElementById('tab-languages')?.classList.contains('active')) renderLanguageDirectory();
     if (document.getElementById('tab-problems')?.classList.contains('active')) { renderProblems(); runDiagnostics(); }
     if (document.getElementById('tab-cloning')?.classList.contains('active')) renderCloneSamples();
+    if (window.SWARVAANI_AI_STUDIO && typeof window.SWARVAANI_AI_STUDIO.onLanguageChange === 'function') {
+      window.SWARVAANI_AI_STUDIO.onLanguageChange(code);
+    }
   }
 
   // Unique Illustrated Inline SVG Portrait Avatars for all 34 Voice Artists (100% offline, CSP-safe!)
