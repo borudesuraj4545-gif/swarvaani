@@ -194,7 +194,35 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     toast._t = setTimeout(() => els.toast.classList.remove('show'), 2800);
   }
   function getLang(code) { return LANGUAGES.find((l) => l.code === code) || LANGUAGES[0]; }
-  function getChar(id) { return CHARACTERS.find((c) => c.id === id) || CHARACTERS[0]; }
+  function getClonedVoices() {
+    return (state.samples || []).map((s) => {
+      const isF = (s.genderHint || 'male') === 'female';
+      return {
+        id: `clone:${s.id}`,
+        isClone: true,
+        sampleId: s.id,
+        name: s.name || 'My Voice',
+        nameEn: s.name || 'My Voice',
+        category: isF ? 'महिला' : 'पुरुष',
+        age: 'वयस्क',
+        style: 'podcast',
+        genderHint: isF ? 'female' : 'male',
+        rate: 0.98,
+        pitch: typeof s.pitchEst === 'number' ? s.pitchEst : 1.0,
+        volume: 1.0,
+        pause: 0.30,
+        f0Hz: s.f0Hz || 0,
+        clonedVoiceId: s.clonedVoiceId || '',
+        sourceLang: s.sourceLang || state.langCode,
+        targetLang: s.targetLang || state.langCode,
+        mode: s.clonedVoiceId ? 'api-best' : 'browser-tuned',
+        useFor: 'all',
+        availability: ''
+      };
+    });
+  }
+  function getAllVoices() { return [...getClonedVoices(), ...CHARACTERS]; }
+  function getChar(id) { return getAllVoices().find((c) => c.id === id) || CHARACTERS[0]; }
 
   function cacheElements() {
     [
@@ -320,6 +348,9 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     ['#3730A3','#818CF8'], ['#C2410C','#FDBA74'], ['#0369A1','#38BDF8'], ['#4D7C0F','#A3E635']
   ];
   function getArtistAvatarSvg(ch, size = 48) {
+    if (ch && ch.isClone) {
+      return `<svg width="${size}" height="${size}" viewBox="0 0 52 52" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="clAv" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#EA580C"/><stop offset="100%" stop-color="#F59E0B"/></linearGradient></defs><rect width="52" height="52" rx="26" fill="url(#clAv)"/><path d="M26 11a6 6 0 0 0-6 6v9a6 6 0 0 0 12 0v-9a6 6 0 0 0-6-6Z" fill="#FFFFFF"/><path d="M16 25v1a10 10 0 0 0 20 0v-1M26 36v6M20 42h12" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/><circle cx="39" cy="13" r="6" fill="#16A34A" stroke="#FFFFFF" stroke-width="1.5"/><text x="39" y="16" text-anchor="middle" fill="#FFFFFF" font-size="9" font-weight="bold">★</text></svg>`;
+    }
     const idx = Math.max(0, CHARACTERS.findIndex((c) => c.id === ch.id));
     const [c1, c2] = AVATAR_PALETTES[idx % AVATAR_PALETTES.length];
     const isF = ch.genderHint === 'female';
@@ -396,8 +427,10 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     const langObj = getLang(state.langCode);
     const voice = pickVoiceForArtist(ch);
     const nm = window.SWARVAANI_I18N.getCharName(ch, state.langCode);
-    const styleLbl = window.SWARVAANI_I18N.getStyleName(ch.style, state.langCode);
-    const line = window.SWARVAANI_I18N.getArtistPromoLine(ch, state.langCode);
+    const styleLbl = ch.isClone ? (`★ ${ch.f0Hz ? ch.f0Hz + ' Hz' : t('cloneClonedBadge', 'Clone')}`) : window.SWARVAANI_I18N.getStyleName(ch.style, state.langCode);
+    const line = ch.isClone
+      ? (window.SWARVAANI_I18N.getPack(state.langCode).castPreview ? window.SWARVAANI_I18N.getPack(state.langCode).castPreview(nm) : nm)
+      : window.SWARVAANI_I18N.getArtistPromoLine(ch, state.langCode);
     const hum = humanizeProsody(ch, line, 0);
     if (voice && els.voiceSelect) {
       els.voiceSelect.value = voice.voiceURI;
@@ -424,7 +457,8 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     const activeName = window.SWARVAANI_I18N.getCharName(activeCh, state.langCode);
     const activeStyle = window.SWARVAANI_I18N.getStyleName(activeCh.style, state.langCode);
     const vf = state.voiceFolderFilter || 'all';
-    const filtered = CHARACTERS.filter((c) => vf === 'all' || c.category === vf || c.style === vf);
+    const allVoices = getAllVoices();
+    const filtered = allVoices.filter((c) => vf === 'all' || c.category === vf || c.style === vf);
     const styleChips = ['narration', 'broadcast', 'friendly', 'news', 'podcast'];
 
     els.emotionToolbar.innerHTML = `
@@ -435,7 +469,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
             </span>
             <span>
-              <span class="voice-folder-title">${esc(t('emotionLabel', 'Choose the Voice'))} (${CHARACTERS.length})</span>
+              <span class="voice-folder-title">${esc(t('emotionLabel', 'Choose the Voice'))} (${getAllVoices().length})</span>
               <span class="voice-folder-sub">${esc(activeName)} · ${esc(activeStyle)} · ${esc(t('artistAutoNote', ''))}</span>
             </span>
           </span>
@@ -1173,7 +1207,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     }
     const ch = getChar(state.charId);
     els.charNotice.className = `voice-notice ${ch.mode === 'browser-tuned' ? 'good' : 'warn'}`;
-    els.charNotice.textContent = window.SWARVAANI_I18N.getCharNotice(ch, state.langCode);
+    els.charNotice.textContent = ch.isClone ? (ch.clonedVoiceId && state.apiConfig.provider === 'elevenlabs' ? `★ ${ch.name} (${ch.clonedVoiceId})` : `★ ${ch.name}${ch.f0Hz ? ' · ' + ch.f0Hz + ' Hz' : ''} — ₹0 ${t('pitchWord')}/${t('speedWord')} match · AI API = 100% timbre`) : window.SWARVAANI_I18N.getCharNotice(ch, state.langCode);
   }
 
   function applyCharacter(id, announce = true) {
@@ -1210,7 +1244,8 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       els.cloneTargetLang.innerHTML = langOpts;
       els.cloneTargetLang.value = prev || state.langCode;
     }
-    els.characterSelect.innerHTML = CHARACTERS.map((ch) => `<option value="${ch.id}">${esc(window.SWARVAANI_I18N.getCharName(ch, state.langCode))} — ${esc(window.SWARVAANI_I18N.getCatName(ch.category, state.langCode))} (${esc(window.SWARVAANI_I18N.getCatName(ch.age, state.langCode))})</option>`).join('');
+    els.characterSelect.innerHTML = getAllVoices().map((ch) => `<option value="${ch.id}">${ch.isClone ? '★ ' : ''}${esc(window.SWARVAANI_I18N.getCharName(ch, state.langCode))}${ch.isClone ? (ch.f0Hz ? ` (${ch.f0Hz} Hz)` : '') : ` — ${esc(window.SWARVAANI_I18N.getCatName(ch.category, state.langCode))} (${esc(window.SWARVAANI_I18N.getCatName(ch.age, state.langCode))})`}</option>`).join('');
+    if (els.charCountLabel) els.charCountLabel.textContent = String(getAllVoices().length);
     els.characterSelect.value = state.charId;
   }
 
@@ -1254,7 +1289,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
 
   function renderCharacterGrid() {
     const q = (els.charSearch.value || '').toLowerCase().trim();
-    const list = CHARACTERS.filter((c) => {
+    const list = getAllVoices().filter((c) => {
       const catOk = state.charCatFilter === 'all' || c.category === state.charCatFilter || c.age === state.charCatFilter || c.style === state.charCatFilter;
       const nm = window.SWARVAANI_I18N.getCharName(c, state.langCode).toLowerCase();
       const st = window.SWARVAANI_I18N.getStyleName(c.style, state.langCode).toLowerCase();
@@ -2057,6 +2092,37 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       const activeSec = Math.round((activeWindows * 0.05) * 10) / 10;
       await ctx.close();
 
+      // Estimate fundamental pitch (F0 Hz) via lightweight autocorrelation on voiced frames (75–320 Hz)
+      const sr = buf.sampleRate;
+      const minLag = Math.max(20, Math.floor(sr / 320));
+      const maxLag = Math.min(Math.floor(sr * 0.02), Math.floor(sr / 75));
+      const fLen = Math.min(ch.length, Math.floor(sr * 0.04));
+      const f0List = [];
+      const stride = Math.max(fLen, Math.floor(ch.length / 18));
+      for (let off = 0; off + fLen <= ch.length; off += stride) {
+        let rmsF = 0;
+        for (let i = 0; i < fLen; i += 2) rmsF += ch[off + i] * ch[off + i];
+        rmsF = Math.sqrt(rmsF / Math.max(1, fLen / 2));
+        if (rmsF < Math.max(0.015, noiseFloor * 2.2)) continue;
+        let bestLag = 0; let bestCorr = 0;
+        for (let lag = minLag; lag <= maxLag; lag += 2) {
+          let num = 0; let d1 = 0; let d2 = 0;
+          for (let i = 0; i + lag < fLen; i += 4) {
+            const x = ch[off + i]; const y = ch[off + i + lag];
+            num += x * y; d1 += x * x; d2 += y * y;
+          }
+          const corr = (d1 > 1e-6 && d2 > 1e-6) ? num / Math.sqrt(d1 * d2) : 0;
+          if (corr > bestCorr) { bestCorr = corr; bestLag = lag; }
+        }
+        if (bestCorr > 0.45 && bestLag > 0) f0List.push(sr / bestLag);
+      }
+      f0List.sort((a, b) => a - b);
+      const f0Hz = f0List.length ? Math.round(f0List[Math.floor(f0List.length / 2)]) : 0;
+      const genderHint = f0Hz > 0 ? (f0Hz >= 165 ? 'female' : 'male') : 'male';
+      const pitchEst = f0Hz > 0
+        ? Math.round(clamp(genderHint === 'female' ? (1.0 + (f0Hz - 205) / 220) : (0.92 + (f0Hz - 125) / 170), 0.68, 1.38) * 100) / 100
+        : 1.0;
+
       // Honest 0-100 neural cloning quality score calibrated to ~30s studio sample sweet spot
       let score = 100;
       if (buf.duration < 10) score -= 35;
@@ -2076,8 +2142,8 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       else if (clipPct >= 0.5) qualityKey = 'qualityClip';
 
       const noiseKey = snrDb >= 24 ? 'cloneNoiseQuiet' : (snrDb >= 15 ? 'cloneNoiseMid' : 'cloneNoiseLoud');
-      return { duration: buf.duration, activeSec, rmsDb, snrDb, clipPct, score, qualityKey, noiseKey };
-    } catch { return { duration: 0, activeSec: 0, rmsDb: null, snrDb: null, clipPct: 0, score: 0, qualityKey: 'qualityNA', noiseKey: 'cloneNoiseMid' }; }
+      return { duration: buf.duration, activeSec, rmsDb, snrDb, clipPct, f0Hz, pitchEst, genderHint, score, qualityKey, noiseKey };
+    } catch { return { duration: 0, activeSec: 0, rmsDb: null, snrDb: null, clipPct: 0, f0Hz: 0, pitchEst: 1.0, genderHint: 'male', score: 0, qualityKey: 'qualityNA', noiseKey: 'cloneNoiseMid' }; }
   }
 
   function updateCrossLingualUI() {
@@ -2132,6 +2198,9 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       rmsDb: stats.rmsDb,
       snrDb: stats.snrDb,
       clipPct: stats.clipPct,
+      f0Hz: stats.f0Hz || 0,
+      pitchEst: stats.pitchEst || 1.0,
+      genderHint: stats.genderHint || 'male',
       score: stats.score,
       qualityKey: stats.qualityKey,
       noiseKey: stats.noiseKey,
@@ -2141,6 +2210,9 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     };
     await dbPut('samples', sample);
     state.samples.unshift(sample);
+    populateSelects();
+    renderEmotionToolbar();
+    if (document.getElementById('tab-characters')?.classList.contains('active')) renderCharacterGrid();
     renderCloneSamples();
     if (els.recStatusBadge) {
       els.recStatusBadge.textContent = t('recSaved');
@@ -2199,13 +2271,17 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
           <a class="btn-secondary" style="font-size:0.75rem; padding:0.3rem 0.65rem;" href="${cleanUrl || rawUrl}" download="${esc(s.name)}${cleanUrl ? '-clean.wav' : '.webm'}">${esc(cleanUrl ? t('cloneDownloadWav') : t('btnDownload'))}</a>
           ${!cleanUrl ? `<button type="button" class="btn-secondary" style="font-size:0.75rem; padding:0.3rem 0.65rem;" data-clean-now>${esc(t('cloneReClean'))}</button>` : ''}
           <button type="button" class="btn-primary" style="font-size:0.75rem; padding:0.3rem 0.65rem;" data-clone-api>${esc(t('btnCloneApi'))}</button>
-          ${s.clonedVoiceId ? `<button type="button" class="btn-secondary" style="font-size:0.75rem; padding:0.3rem 0.65rem;" data-use-studio>${esc(t('cloneUseInStudio'))}</button>` : ''}
+          <button type="button" class="btn-primary" style="font-size:0.75rem; padding:0.3rem 0.65rem;" data-use-studio>★ ${esc(t('cloneUseInStudio', 'Use in Studio'))}</button>
           <button type="button" class="btn-ghost" data-del-sample>${esc(t('btnDelete'))}</button>
         </div>
       `;
       wrap.querySelector('[data-del-sample]').addEventListener('click', async () => {
         await dbDelete('samples', s.id);
         state.samples = state.samples.filter((x) => x.id !== s.id);
+        if (state.charId === `clone:${s.id}`) state.charId = 'ajay';
+        populateSelects();
+        renderEmotionToolbar();
+        if (document.getElementById('tab-characters')?.classList.contains('active')) renderCharacterGrid();
         renderCloneSamples();
       });
       const cleanBtn = wrap.querySelector('[data-clean-now]');
@@ -2216,7 +2292,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
           if (cb) {
             s.cleanBlob = cb;
             const st = await analyzeAudioBlob(cb);
-            s.duration = st.duration; s.rmsDb = st.rmsDb; s.snrDb = st.snrDb; s.score = st.score; s.qualityKey = st.qualityKey; s.noiseKey = st.noiseKey;
+            s.duration = st.duration; s.rmsDb = st.rmsDb; s.snrDb = st.snrDb; s.f0Hz = st.f0Hz || 0; s.pitchEst = st.pitchEst || 1.0; s.genderHint = st.genderHint || 'male'; s.score = st.score; s.qualityKey = st.qualityKey; s.noiseKey = st.noiseKey;
             await dbPut('samples', s);
             renderCloneSamples();
             toast(t('cloneCleanedToast'));
@@ -2237,12 +2313,18 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       if (useBtn) {
         useBtn.addEventListener('click', () => {
           const outLang = s.targetLang || state.langCode;
-          state.apiConfig.provider = 'elevenlabs';
-          state.apiConfig.voiceId = s.clonedVoiceId;
-          saveJSON(STORAGE.api, state.apiConfig);
-          selectLanguage(outLang, true);
+          if (s.clonedVoiceId && state.apiConfig.key) {
+            state.apiConfig.provider = 'elevenlabs';
+            state.apiConfig.voiceId = s.clonedVoiceId;
+            saveJSON(STORAGE.api, state.apiConfig);
+          }
+          state.charId = `clone:${s.id}`;
+          selectLanguage(outLang, false);
+          populateSelects();
+          applyCharacter(`clone:${s.id}`, false);
           updateEngineBadge();
           switchTab('studio');
+          setTimeout(() => playSpeech(), 120);
         });
       }
       wrap.querySelector('[data-clone-api]').addEventListener('click', async () => {
@@ -2781,6 +2863,8 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     }
 
     state.samples = await dbGetAll('samples');
+    populateSelects();
+    renderEmotionToolbar();
     state.history = (await dbGetAll('scripts')).sort((a, b) => b.id - a.id);
     renderHistory();
     updateCrossLingualUI();
