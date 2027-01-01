@@ -135,10 +135,13 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     draft: 'swarvaani_draft_v3'
   };
 
+  function lsGet(k, fb = null) { try { const v = localStorage.getItem(k); return v !== null ? v : fb; } catch { return fb; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+
   const state = {
-    langCode: localStorage.getItem(STORAGE.lang) || 'hi-IN',
-    charId: localStorage.getItem(STORAGE.char) || 'ajay',
-    rhythmMode: localStorage.getItem(STORAGE.rhythm) || 'distinct', // 'distinct' | 'same'
+    langCode: lsGet(STORAGE.lang, 'hi-IN'),
+    charId: lsGet(STORAGE.char, 'ajay'),
+    rhythmMode: lsGet(STORAGE.rhythm, 'distinct'), // 'distinct' | 'same'
     regionFilter: 'all',
     charCatFilter: 'all',
     voices: [],
@@ -224,7 +227,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
   function applyTheme(theme) {
     const dark = theme === 'dark';
     document.documentElement.classList.toggle('dark', dark);
-    localStorage.setItem(STORAGE.theme, theme);
+    lsSet(STORAGE.theme, theme);
     els.themeIcon.innerHTML = dark
       ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l1.41 1.41"/>'
       : '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
@@ -1176,7 +1179,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
   function applyCharacter(id, announce = true) {
     const ch = getChar(id);
     state.charId = ch.id;
-    localStorage.setItem(STORAGE.char, ch.id);
+    lsSet(STORAGE.char, ch.id);
     els.characterSelect.value = ch.id;
     els.rateSlider.value = String(ch.rate);
     els.pitchSlider.value = String(ch.pitch);
@@ -1233,7 +1236,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
   function selectLanguage(code, loadDemo = false) {
     stopSpeech();
     state.langCode = code;
-    localStorage.setItem(STORAGE.lang, code);
+    lsSet(STORAGE.lang, code);
     els.languageSelect.value = code;
     if (els.headerLangSelect) els.headerLangSelect.value = code;
     applyLanguageUI(code);
@@ -2589,12 +2592,12 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
 
     // Rhythm mode toggle
     els.btnRhythmDistinct.addEventListener('click', () => {
-      state.rhythmMode = 'distinct'; localStorage.setItem(STORAGE.rhythm, 'distinct');
+      state.rhythmMode = 'distinct'; lsSet(STORAGE.rhythm, 'distinct');
       syncRhythmButtons(); updateScriptAnalysis(false);
       toast(t('toastDistinctOn'));
     });
     els.btnRhythmSame.addEventListener('click', () => {
-      state.rhythmMode = 'same'; localStorage.setItem(STORAGE.rhythm, 'same');
+      state.rhythmMode = 'same'; lsSet(STORAGE.rhythm, 'same');
       syncRhythmButtons(); updateScriptAnalysis(false);
       toast(t('toastSameOn'));
     });
@@ -2758,7 +2761,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
 
   async function init() {
     cacheElements();
-    applyTheme(localStorage.getItem(STORAGE.theme) || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+    applyTheme(lsGet(STORAGE.theme) || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
     populateSelects();
     applyLanguageUI(state.langCode);
     syncRhythmButtons();
@@ -2769,7 +2772,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     applyCharacter(state.charId, false);
     loadStudioPrefs();
     syncSliderLabels();
-    const savedDraft = (!els.optAutoSave || els.optAutoSave.checked) ? localStorage.getItem(STORAGE.draft) : null;
+    const savedDraft = (!els.optAutoSave || els.optAutoSave.checked) ? lsGet(STORAGE.draft, null) : null;
     els.scriptInput.value = (savedDraft && savedDraft.trim()) ? savedDraft : (PRESETS.fourchar[state.langCode] || PRESETS.fourchar['hi-IN']);
     bindEvents();
     loadVoices();
