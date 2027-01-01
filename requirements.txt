@@ -1,1 +1,2 @@
+# Optional: free neural TTS engine for ₹0 local/hosted synthesis (server also runs on stdlib without it)
 edge-tts>=6.1.12

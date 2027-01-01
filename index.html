@@ -33,6 +33,7 @@
 
       <nav class="main-nav" role="tablist">
         <button type="button" class="nav-tab active" role="tab" aria-selected="true" data-tab="studio" data-i18n="navStudio">स्टूडियो</button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="aistudio" id="navAiStudioBtn">AI कैरेक्टर स्टूडियो</button>
         <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="characters" data-i18n="navCharacters">34 कलाकार आवाज़ें</button>
         <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="cloning" data-i18n="navCloning">वॉइस क्लोनिंग</button>
         <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="languages" data-i18n="navLanguages">24 भाषाएँ</button>
@@ -325,6 +326,156 @@
       </div>
     </section>
 
+    <!-- TAB 1B: AI CHARACTER VOICE STUDIO -->
+    <section id="tab-aistudio" class="tab-panel" role="tabpanel">
+      <div class="hero-strip">
+        <div>
+          <h1 id="aisHeroTitle">AI कैरेक्टर वॉइस स्टूडियो</h1>
+          <p id="aisHeroSub">क्लोन की गई आवाज़ से पूरी कहानी, किरदार पहचान, 22 इमोशन और सीन-वाइज़ MP3/WAV तैयार करें</p>
+        </div>
+        <div class="status-summary" id="aisConnBadge">
+          <span class="status-dot" id="aisConnDot"></span>
+          <span id="aisConnText">सर्वर जाँच बाकी…</span>
+        </div>
+      </div>
+
+      <!-- Backend Server & Honest Provider Capability Bar -->
+      <div class="panel ais-server-panel">
+        <div class="panel-header">
+          <h2 class="panel-title" id="aisServerTitle">बैकएंड सर्वर व असली AI क्षमताएँ</h2>
+          <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+            <button type="button" class="btn-secondary" id="aisBtnCheckServer">सर्वर जाँचें</button>
+            <button type="button" class="btn-ghost" id="aisBtnSyncProfiles">क्लोन प्रोफ़ाइल रीफ़्रेश</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="ais-server-row">
+            <label class="ais-field">
+              <span id="aisLblServerUrl">Backend Server URL</span>
+              <input type="text" id="aisServerUrl" class="text-input" value="http://localhost:8000" placeholder="http://localhost:8000" />
+            </label>
+            <label class="ais-field">
+              <span id="aisLblAnalysisEngine">Script Analysis Engine</span>
+              <select id="aisAnalysisEngine" class="select-input">
+                <option value="auto">Auto (Gemini → OpenAI → Rule Context)</option>
+                <option value="gemini">Gemini API (backend key)</option>
+                <option value="openai">OpenAI API (backend key)</option>
+                <option value="rule-context">Built-in Context Rules (₹0)</option>
+              </select>
+            </label>
+            <label class="ais-field">
+              <span id="aisLblTtsProvider">TTS Provider (backend-only keys)</span>
+              <select id="aisTtsProvider" class="select-input">
+                <option value="auto">Auto (ElevenLabs → OpenAI → Edge-TTS)</option>
+                <option value="elevenlabs">ElevenLabs (Cloned Voice + Emotion)</option>
+                <option value="openai">OpenAI gpt-4o-mini-tts (Expressive)</option>
+                <option value="edgetts">Edge-TTS (₹0 Free Neural)</option>
+              </select>
+            </label>
+          </div>
+          <div class="ais-cap-pills" id="aisCapPills"></div>
+          <div class="voice-notice" id="aisCapNotice" style="margin-top:0.55rem;">
+            🔒 सुरक्षा: ElevenLabs / OpenAI / Gemini की सीक्रेट API keys केवल <code>server.py</code> के environment variables में रहती हैं — ब्राउज़र कोड में नहीं।
+          </div>
+        </div>
+      </div>
+
+      <!-- A. Script Editor -->
+      <div class="panel" style="margin-top:1rem;">
+        <div class="panel-header">
+          <h2 class="panel-title" id="aisScriptTitle">A. स्क्रिप्ट एडिटर (Auto Character &amp; Emotion Analysis)</h2>
+          <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+            <label class="btn-ghost" style="cursor:pointer;">
+              <span id="aisLblUploadTxt">.TXT अपलोड करें</span>
+              <input type="file" id="aisFileInput" accept=".txt,text/plain" hidden />
+            </label>
+            <button type="button" class="btn-ghost" id="aisBtnLoadStudioScript">स्टूडियो स्क्रिप्ट लाएँ</button>
+            <button type="button" class="btn-ghost" id="aisBtnSampleHorror">हिंदी ड्रामा डेमो</button>
+            <button type="button" class="btn-ghost" id="aisBtnSampleBetrayal">इमोशन ट्विस्ट डेमो</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <textarea id="aisScriptInput" class="text-editor" style="min-height:175px;" placeholder="Narrator: रात के बारह बजे अचानक दरवाजे पर दस्तक हुई।&#10;राज: कौन है बाहर?&#10;माँ: बेटा, दरवाजा मत खोलना!&#10;राज: लेकिन माँ, बाहर कोई मदद माँग रहा है।"></textarea>
+          <div class="ais-script-actions">
+            <button type="button" class="btn-primary" id="aisBtnAnalyze">✨ स्क्रिप्ट विश्लेषित करें (Detect Characters &amp; 22 Emotions)</button>
+            <span class="ais-analysis-meta" id="aisAnalysisMeta">अभी विश्लेषण नहीं हुआ है</span>
+          </div>
+          <div class="ais-error-banner" id="aisErrorBanner" style="display:none;"></div>
+        </div>
+      </div>
+
+      <!-- B. Character Management -->
+      <div class="panel" style="margin-top:1rem;">
+        <div class="panel-header">
+          <h2 class="panel-title"><span id="aisCharsTitle">B. किरदार प्रबंधन (Character Voice Personalities)</span> <span class="badge-small badge-native" id="aisCharCountBadge">0</span></h2>
+          <div style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
+            <select id="aisBulkVoiceSelect" class="select-input" style="width:auto; min-width:190px; font-size:0.78rem; padding:0.32rem 0.55rem;"></select>
+            <button type="button" class="btn-secondary" id="aisBtnApplyBulkVoice" style="font-size:0.76rem;">सभी किरदारों पर यही क्लोन आवाज़ लागू करें</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <p class="ais-sub-hint" id="aisCharsHint">सभी किरदार एक ही क्लोन आवाज़ को बेस बनाकर अलग-अलग Pitch, Speed, Intensity, Accent और Delivery से अलग-अलग इंसान जैसा अभिनय कर सकते हैं।</p>
+          <div class="ais-char-grid" id="aisCharGrid">
+            <div class="empty-state" style="padding:1.25rem;">पहले ऊपर स्क्रिप्ट डालें और "स्क्रिप्ट विश्लेषित करें" दबाएँ।</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- C. Emotion Timeline -->
+      <div class="panel" style="margin-top:1rem;">
+        <div class="panel-header">
+          <h2 class="panel-title"><span id="aisTimelineTitle">C. इमोशन टाइमलाइन (22 Emotions &amp; Single-Line Regen)</span> <span class="badge-small badge-native" id="aisLineCountBadge">0</span></h2>
+          <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
+            <select id="aisSceneFilter" class="select-input" style="width:auto; min-width:140px; font-size:0.78rem; padding:0.3rem 0.5rem;">
+              <option value="all">सभी सीन (All Scenes)</option>
+            </select>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="ais-timeline" id="aisTimeline">
+            <div class="empty-state" style="padding:1.25rem;">विश्लेषण के बाद हर संवाद, उसका इमोशन, तीव्रता, विराम और अकेली लाइन री-जनरेट बटन यहाँ दिखेंगे।</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- D. Voice Generation & Export -->
+      <div class="panel ais-export-panel" style="margin-top:1rem;">
+        <div class="panel-header">
+          <h2 class="panel-title" id="aisGenTitle">D. वॉइस जनरेशन, मिक्सिंग व MP3/WAV डाउनलोड</h2>
+          <span class="badge-small badge-api" id="aisGenStatus">Ready</span>
+        </div>
+        <div class="panel-body">
+          <div class="ais-export-controls">
+            <label class="ais-field">
+              <span>Background Silence Gap (ms)</span>
+              <input type="number" id="aisBgSilenceMs" class="text-input" min="0" max="5000" step="50" value="150" />
+            </label>
+            <label class="ais-field">
+              <span>Master Volume (<strong id="aisMasterVolVal">100%</strong>)</span>
+              <input type="range" id="aisMasterVol" class="range-input" min="0" max="1.5" step="0.05" value="1" />
+            </label>
+            <label class="ais-field">
+              <span>Export Format</span>
+              <select id="aisExportFormat" class="select-input">
+                <option value="wav">WAV (PCM — Pure Python / ffmpeg)</option>
+                <option value="mp3">MP3 (Needs ffmpeg or MP3 clips)</option>
+              </select>
+            </label>
+          </div>
+          <div class="progress-line" style="margin:0.75rem 0;"><div class="progress-fill" id="aisProgressFill" style="width:0%;"></div></div>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+            <button type="button" class="btn-primary" id="aisBtnGenAll">▶ पूरी कहानी जनरेट करें</button>
+            <button type="button" class="btn-secondary" id="aisBtnGenScene">चुना गया सीन जनरेट करें</button>
+            <button type="button" class="btn-danger" id="aisBtnStopGen" disabled>रोकें</button>
+            <button type="button" class="btn-secondary" id="aisBtnPreviewMix">🎧 मिक्स्ड ऑडियो प्रीव्यू</button>
+            <button type="button" class="btn-primary" id="aisBtnDownloadFull">⬇ पूरी कहानी डाउनलोड</button>
+            <button type="button" class="btn-secondary" id="aisBtnDownloadScene">⬇ सीन डाउनलोड</button>
+          </div>
+          <audio id="aisPreviewAudio" controls style="width:100%; margin-top:0.75rem; display:none;"></audio>
+        </div>
+      </div>
+    </section>
+
     <!-- TAB 2: 22 CHARACTERS -->
     <section id="tab-characters" class="tab-panel" role="tabpanel">
       <div class="hero-strip">
@@ -559,7 +710,7 @@ sf.write("output.wav", audio, 24000)</pre>
             <div style="font-size:0.72rem; color:var(--text-muted); margin-top:0.25rem;" data-i18n="serverUrlHint"></div>
           </div>
           <div class="control-group" style="margin-bottom:0.55rem;" id="apiKeyWrap">
-            <input type="password" id="apiKeyInput" class="text-input" data-i18n-placeholder="apiKeyPlaceholder" autocomplete="off" />
+            <input type="password" id="apiKeyInput" class="text-input" placeholder="Optional SWARVAANI_API_KEY (provider keys stay on server!)" autocomplete="off" />
           </div>
           <div class="control-group" style="margin-bottom:0.55rem;" id="apiVoiceWrap">
             <input type="text" id="apiVoiceId" class="text-input" data-i18n-placeholder="apiVoicePlaceholder" />
@@ -579,5 +730,6 @@ sf.write("output.wav", audio, 24000)</pre>
   <script src="i18n.js"></script>
   <script src="data.js"></script>
   <script src="app.js"></script>
+  <script src="ai_studio.js"></script>
 </body>
 </html>

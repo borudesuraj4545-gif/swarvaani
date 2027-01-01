@@ -63,3 +63,37 @@ python server.py
 ## ईमानदार सीमाएँ
 - **₹0 ब्राउज़र मोड** डिवाइस के OS वॉइस पैक का उपयोग करता है; असली 34 अलग इंसानी आवाज़ें, रोना/हँसना या क्रॉस-लिंगुअल क्लोनिंग के लिए `server.py` (`edge-tts`), **Google Colab (`XTTS-v2` / `IndicF5`)**, या **ElevenLabs / Azure API** आवश्यक है।
 - कुछ क्षेत्रीय भाषाएँ (`bho-IN`, `or-IN`, `as-IN`, `sa-IN`, `sd-IN`, आदि) अभी `edge-tts` `VOICE_MAP` में नहीं हैं; उनके लिए `IndicF5` / Azure या OS पैक की ज़रूरत होगी।
+
+---
+
+## AI Emotion-Based Character Voiceover Studio (`ai_engine.py` + `ai_studio.js`)
+
+Integrated directly into स्वरवाणी without rebuilding existing features or exposing secret API keys in the browser.
+
+### New Backend Environment Variables (set strictly on server!)
+| Variable | Purpose |
+| :--- | :--- |
+| `ELEVENLABS_API_KEY` | Real voice cloning (`POST /api/clone`) & expressive cloned TTS (`eleven_multilingual_v2` / `eleven_v3`) |
+| `ELEVENLABS_MODEL` | Optional; default `eleven_multilingual_v2` (`eleven_v3` enables inline audio tags like `[crying]`, `[laughs]`, `[whispers]`) |
+| `OPENAI_API_KEY` | Expressive TTS (`gpt-4o-mini-tts` with acting `instructions`) & optional LLM script analysis |
+| `OPENAI_TTS_MODEL` | Optional; default `gpt-4o-mini-tts` |
+| `GEMINI_API_KEY` | Optional LLM script analysis (`gemini-2.0-flash`) for deep story-level context & emotions |
+| `SWARVAANI_DATA_DIR` | Optional persistent directory for `profiles.json` |
+| `SWARVAANI_CACHE_DIR` | Optional directory for cached single-line audio clips |
+
+### New API Endpoints
+- `GET /api/capabilities` — Honest live status of configured providers, `ffmpeg`, `edge-tts`, and all **22 emotions**
+- `GET / POST /api/profiles`, `DELETE /api/profiles/<id>` — Server-side cloned voice profile management
+- `POST /api/clone` — Backend-proxied ElevenLabs `/v1/voices/add` voice cloning (returns honest HTTP `501` if `ELEVENLABS_API_KEY` is unset)
+- `POST /api/analyze` — Context-aware multi-character & 22-emotion script analysis (Gemini → OpenAI → built-in Hindi/Hinglish/Marathi/English rule-context analyzer)
+- `POST /api/synthesize-line` — Cached per-line synthesis (single-line regeneration without rebuilding the whole story)
+- `POST /api/export-mix` — Full-story or scene-wise audio mixer with exact volume, pause ms, breath ms, and background silence (`ffmpeg` MP3/WAV or pure-Python PCM WAV fallback)
+- `GET /api/audio/<clip_id>` — Safe cached clip serving (strict regex validation)
+
+### Provider Capability Honesty
+| Provider | Voice Cloning | Expressive Emotions / Acting | Hindi / Marathi / English | Notes |
+| :--- | :---: | :---: | :---: | :--- |
+| **ElevenLabs** | Yes (`/v1/voices/add`) | Yes (`stability`, `style`, `eleven_v3` tags) | Yes | Best choice for cloned voice acting |
+| **OpenAI (`gpt-4o-mini-tts`)** | No | Yes (`instructions` + `speed`) | Yes | Great natural delivery, no custom cloning |
+| **`edge-tts`** | No | Rate / pitch / volume only | Yes (major Indian langs) | Free ₹0 option; no real crying/laughter/cloning |
+| **Rule-Context Analyzer** | N/A | All 22 emotions detected | Hindi / Hinglish / Marathi / English | Built-in zero-key analyzer; add `GEMINI_API_KEY` or `OPENAI_API_KEY` for LLM depth |

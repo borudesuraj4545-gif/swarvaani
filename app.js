@@ -1664,48 +1664,43 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
             pitch: parseFloat(els.pitchSlider.value) || 1
           })
         });
-        if (!res.ok) throw new Error(`edge-tts HTTP ${res.status}`);
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          throw new Error(errJson.error || `edge-tts HTTP ${res.status}`);
+        }
         outBlob = await res.blob();
         const ct = res.headers.get('Content-Type') || '';
         if (targetFmt === 'wav' && !ct.includes('wav')) {
           outBlob = await convertBlobToWav(outBlob);
         }
         ext = ct.includes('wav') || targetFmt === 'wav' ? 'wav' : (ct.includes('ogg') ? 'ogg' : (ct.includes('mp4') ? 'm4a' : (ct.includes('webm') ? 'webm' : 'mp3')));
-      } else if (state.apiConfig.provider === 'elevenlabs') {
-        const segs = parseMultiCharScript(els.scriptInput.value).filter((s) => !s.isPause);
-        const chunks = [];
-        for (let i = 0; i < segs.length; i++) {
-          const s = segs[i];
-          els.playerStatus.textContent = `${i + 1}/${segs.length} (${s.speaker || 'main'})…`;
-          const vid = (s.cast && s.cast.apiVoiceId) || state.apiConfig.voiceId || '21m00Tcm4TlvDq8ikWAM';
-          const emPrefix = s.emotion && s.emotion.apiTag ? `${s.emotion.apiTag} ` : '';
-          const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(vid)}`, {
-            method: 'POST',
-            headers: { 'xi-api-key': state.apiConfig.key, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text: `${emPrefix}${s.text}`, model_id: 'eleven_multilingual_v2' })
-          });
-          if (!res.ok) throw new Error(`ElevenLabs HTTP ${res.status}`);
-          chunks.push(await res.blob());
-          els.progressFill.style.width = `${Math.round(((i + 1) / segs.length) * 100)}%`;
-        }
-        outBlob = new Blob(chunks, { type: 'audio/mpeg' });
-        ext = 'mp3';
-        if (targetFmt === 'wav') { outBlob = await convertBlobToWav(outBlob); ext = 'wav'; }
       } else {
+        // Secure backend proxy — third-party API keys (ELEVENLABS_API_KEY / OPENAI_API_KEY) live strictly on the server!
+        const base = (state.apiConfig.serverUrl || 'http://localhost:8000').replace(/\/+$/, '');
+        const hdrs = { 'Content-Type': 'application/json' };
+        if (state.apiConfig.key) hdrs['X-API-Key'] = state.apiConfig.key;
         const plain = els.scriptInput.value.replace(/\[[^\]]+\]/g, ' ').trim();
-        const res = await fetch('https://api.openai.com/v1/audio/speech', {
+        const res = await fetch(`${base}/api/synthesize-line`, {
           method: 'POST',
-          headers: { 'Authorization': `Bearer ${state.apiConfig.key}`, 'Content-Type': 'application/json' },
+          headers: hdrs,
           body: JSON.stringify({
-            model: 'tts-1',
-            voice: state.apiConfig.voiceId || 'alloy',
-            input: plain,
-            response_format: ['mp3', 'wav', 'opus', 'aac', 'flac'].includes(targetFmt) ? targetFmt : 'mp3'
+            text: plain,
+            provider: state.apiConfig.provider,
+            voice_id: state.apiConfig.voiceId || '',
+            lang: state.langCode,
+            emotion: 'normal_conversation',
+            format: targetFmt === 'wav' ? 'wav' : 'mp3',
+            speed: parseFloat(els.rateSlider.value) || 1,
+            pitch: parseFloat(els.pitchSlider.value) || 1,
+            volume: parseFloat(els.volumeSlider.value) || 1
           })
         });
-        if (!res.ok) throw new Error(`OpenAI HTTP ${res.status}`);
-        outBlob = await res.blob();
-        ext = ['mp3', 'wav', 'opus', 'aac', 'flac'].includes(targetFmt) ? targetFmt : 'mp3';
+        const meta = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(meta.error || `Backend HTTP ${res.status}`);
+        const audioRes = await fetch(`${base}${meta.audio_url}`, { headers: state.apiConfig.key ? { 'X-API-Key': state.apiConfig.key } : {} });
+        if (!audioRes.ok) throw new Error(`Audio fetch HTTP ${audioRes.status}`);
+        outBlob = await audioRes.blob();
+        ext = meta.format || (targetFmt === 'wav' ? 'wav' : 'mp3');
       }
 
       const url = triggerDownload(outBlob, `swarvaani-${state.langCode}-${Date.now()}.${ext}`, true);
@@ -2329,28 +2324,44 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       }
       wrap.querySelector('[data-clone-api]').addEventListener('click', async () => {
         if (!els.consentCheck.checked) return toast(t('consentFirst'));
-        if (state.apiConfig.provider !== 'elevenlabs' || !state.apiConfig.key) { els.exportModal.classList.add('open'); return toast(t('needElevenKey')); }
+        const base = (state.apiConfig.serverUrl || 'http://localhost:8000').replace(/\/+$/, '');
         try {
+          toast('Uploading sample to backend cloning proxy…');
           const uploadBlob = s.cleanBlob || s.blob;
           const uploadName = s.cleanBlob ? `${s.name}-clean.wav` : `${s.name}.webm`;
           const fd = new FormData();
           fd.append('name', s.name);
-          fd.append('remove_background_noise', 'true');
-          fd.append('labels', JSON.stringify({ source_language: s.sourceLang || state.langCode, target_language: s.targetLang || state.langCode, cross_lingual: String((s.sourceLang || state.langCode) !== (s.targetLang || state.langCode)) }));
-          fd.append('files', uploadBlob, uploadName);
-          const res = await fetch('https://api.elevenlabs.io/v1/voices/add', { method: 'POST', headers: { 'xi-api-key': state.apiConfig.key }, body: fd });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const d = await res.json();
-          if (d.voice_id) {
-            s.clonedVoiceId = d.voice_id;
-            state.apiConfig.voiceId = d.voice_id;
+          fd.append('source_lang', s.sourceLang || state.langCode);
+          fd.append('target_lang', s.targetLang || state.langCode);
+          fd.append('f0_hz', String(s.f0Hz || 0));
+          fd.append('gender_hint', s.genderHint || 'male');
+          fd.append('file', uploadBlob, uploadName);
+          const headers = {};
+          if (state.apiConfig.key) headers['X-API-Key'] = state.apiConfig.key;
+          const res = await fetch(`${base}/api/clone`, { method: 'POST', headers, body: fd });
+          const d = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(d.error || `Backend HTTP ${res.status}`);
+          const prof = d.profile || {};
+          if (prof.voice_id) {
+            s.clonedVoiceId = prof.voice_id;
+            s.serverProfileId = prof.id || '';
+            state.apiConfig.provider = 'elevenlabs';
+            state.apiConfig.voiceId = prof.voice_id;
             saveJSON(STORAGE.api, state.apiConfig);
             await dbPut('samples', s);
+            populateSelects();
             updateEngineBadge();
             renderCloneSamples();
+            if (window.SWARVAANI_AI_STUDIO && typeof window.SWARVAANI_AI_STUDIO.refreshProfiles === 'function') {
+              window.SWARVAANI_AI_STUDIO.refreshProfiles();
+            }
             toast(t('cloneCreated'));
+          } else {
+            throw new Error('Backend did not return a voice_id');
           }
-        } catch (err) { toast(typeof t('cloneError') === 'function' ? t('cloneError')(err.message) : err.message); }
+        } catch (err) {
+          toast(typeof t('cloneError') === 'function' ? t('cloneError')(err.message) : err.message);
+        }
       });
       els.cloneSamplesList.appendChild(wrap);
     });
@@ -2828,7 +2839,6 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     els.btnSaveApi.addEventListener('click', () => {
       const p = els.apiProvider.value, k = els.apiKeyInput.value.trim(), v = els.apiVoiceId.value.trim();
       const sUrl = els.serverUrlInput ? els.serverUrlInput.value.trim() : 'http://localhost:8000';
-      if ((p === 'openai' || p === 'elevenlabs') && !k) return toast(t('toastNeedKey'));
       state.apiConfig = { provider: p, key: k, voiceId: v, serverUrl: sUrl }; saveJSON(STORAGE.api, state.apiConfig); updateEngineBadge(); els.exportModal.classList.remove('open'); toast(t('toastSaved'));
     });
     els.btnClearApi.addEventListener('click', () => { state.apiConfig = { provider: 'browser', key: '', voiceId: '', serverUrl: '' }; saveJSON(STORAGE.api, state.apiConfig); els.apiProvider.value = 'browser'; els.apiKeyInput.value = ''; els.apiVoiceId.value = ''; syncApiFields(); updateEngineBadge(); toast(t('toastReset')); });
@@ -2840,6 +2850,23 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     });
     window.addEventListener('resize', () => drawContour());
   }
+
+  window.SWARVAANI_HOOKS = {
+    getAllVoices,
+    getClonedVoices,
+    getLangCode: () => state.langCode,
+    getServerUrl: () => (state.apiConfig.serverUrl || 'http://localhost:8000').replace(/\/+$/, ''),
+    getServerApiKey: () => state.apiConfig.key || '',
+    setServerUrl: (url) => {
+      state.apiConfig.serverUrl = (url || 'http://localhost:8000').trim();
+      saveJSON(STORAGE.api, state.apiConfig);
+      if (els.serverUrlInput) els.serverUrlInput.value = state.apiConfig.serverUrl;
+    },
+    getSamples: () => state.samples || [],
+    toast,
+    switchTab,
+    getScriptText: () => (els.scriptInput ? els.scriptInput.value : '')
+  };
 
   async function init() {
     cacheElements();
