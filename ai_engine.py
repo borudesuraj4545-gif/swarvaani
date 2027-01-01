@@ -1662,8 +1662,94 @@ def _synth_openai(text: str, voice_id: str, emo: dict, intensity: float, speed: 
     voice = voice_id if voice_id in OPENAI_VOICES else "alloy"
     out_fmt = "wav" if fmt == "wav" else "mp3"
     instructions = f"{emo['openai_instruction']} Intensity: {int(intensity * 100)}%."
+# 34 distinct voice artist acoustic & acting profiles (17 Male + 17 Female)
+# Gives every artist unmistakable character depth on:
+# - OpenAI (`gpt-4o-mini-tts`): 11 genuinely distinct human voices + per-artist acting instructions
+# - Edge-TTS + ffmpeg: real formant shift + EQ chest resonance / broadcast presence / warm storytelling curve
+ARTIST_PROFILES: dict[str, dict] = {
+    # 17 Male Voice Artists
+    "ajay":      {"openai": "echo",   "formant": 0.99, "eq": "equalizer=f=220:t=q:w=1.2:g=1.5,equalizer=f=3200:t=q:w=1.2:g=2.0", "prompt": "Friendly, warm, approachable young Indian man with natural conversational charm."},
+    "rohit":     {"openai": "verse",  "formant": 1.04, "eq": "equalizer=f=3600:t=q:w=1.1:g=3.0,acompressor=threshold=-18dB:ratio=3:attack=5:release=90", "prompt": "Upbeat, energetic young Indian FM radio jockey with crisp lively pacing."},
+    "vikram":    {"openai": "onyx",   "formant": 0.84, "eq": "equalizer=f=120:t=q:w=1.1:g=5.5,equalizer=f=2400:t=q:w=1.0:g=1.5,acompressor=threshold=-20dB:ratio=3:attack=8:release=160", "prompt": "Deep, grave, heavy baritone Hindi narrator with cinematic seriousness and deliberate weight."},
+    "aarav":     {"openai": "alloy",  "formant": 1.01, "eq": "equalizer=f=280:t=q:w=1.2:g=1.5,equalizer=f=3000:t=q:w=1.2:g=1.5", "prompt": "Relaxed, thoughtful modern Indian podcaster with smooth engaging flow."},
+    "kabir":     {"openai": "fable",  "formant": 0.89, "eq": "equalizer=f=160:t=q:w=1.2:g=3.5,lowpass=f=8500", "prompt": "Warm, rich, soulful storyteller with gentle nostalgic pauses."},
+    "arjun":     {"openai": "ash",    "formant": 0.86, "eq": "equalizer=f=140:t=q:w=1.0:g=4.5,equalizer=f=2800:t=q:w=1.0:g=2.5,acompressor=threshold=-18dB:ratio=3.5:attack=6:release=120", "prompt": "Intense, dramatic Indian movie-trailer hero voice with commanding punch."},
+    "rahul":     {"openai": "verse",  "formant": 1.06, "eq": "equalizer=f=3800:t=q:w=1.1:g=3.0,highpass=f=110", "prompt": "Punchy, enthusiastic commercial ad presenter with bright clear articulation."},
+    "sanjay":    {"openai": "onyx",   "formant": 0.90, "eq": "equalizer=f=180:t=q:w=1.2:g=3.5,equalizer=f=3000:t=q:w=1.2:g=3.0,acompressor=threshold=-18dB:ratio=3.5", "prompt": "Authoritative, resonant broadcast anchor with steady dignified tone."},
+    "amit":      {"openai": "echo",   "formant": 0.94, "eq": "equalizer=f=2600:t=q:w=1.3:g=2.8,acompressor=threshold=-17dB:ratio=3.2", "prompt": "Crisp, clear, trustworthy prime-time Indian newsreader."},
+    "deepak":    {"openai": "ash",    "formant": 0.88, "eq": "equalizer=f=135:t=q:w=1.1:g=4.5,lowpass=f=9000", "prompt": "Serious, measured documentary narrator like a National Geographic voiceover."},
+    "raghav":    {"openai": "onyx",   "formant": 0.80, "eq": "equalizer=f=110:t=q:w=1.0:g=6.0,lowpass=f=7800", "prompt": "Very deep, elderly, wise Indian grandfather speaking slowly with gravitas."},
+    "neeraj":    {"openai": "verse",  "formant": 1.15, "eq": "highpass=f=140,equalizer=f=3500:t=q:w=1.2:g=2.5", "prompt": "Cheerful, bright, youthful teenage boy speaking energetically."},
+    "manoj":     {"openai": "ballad", "formant": 0.91, "eq": "equalizer=f=170:t=q:w=1.2:g=3.0,equalizer=f=3100:t=q:w=1.1:g=2.5", "prompt": "Strong, polished studio broadcast host with confident clarity."},
+    "harish":    {"openai": "alloy",  "formant": 0.93, "eq": "equalizer=f=2900:t=q:w=1.2:g=2.8,acompressor=threshold=-17dB:ratio=3.5", "prompt": "Fast, sharp breaking-news correspondent delivering crisp updates."},
+    "devansh":   {"openai": "echo",   "formant": 1.02, "eq": "equalizer=f=3200:t=q:w=1.2:g=2.0", "prompt": "Warm, polite, friendly young mentor speaking naturally."},
+    "siddharth": {"openai": "onyx",   "formant": 0.82, "eq": "equalizer=f=115:t=q:w=1.0:g=6.0,equalizer=f=2200:t=q:w=1.0:g=1.8,acompressor=threshold=-19dB:ratio=3.2", "prompt": "Ultra-deep, somber, serious investigative documentary voice with heavy pauses."},
+    "tarun":     {"openai": "fable",  "formant": 0.96, "eq": "equalizer=f=240:t=q:w=1.3:g=2.0,equalizer=f=2800:t=q:w=1.2:g=1.5", "prompt": "Calm, conversational young podcast host with clear steady tone."},
+    # 17 Female Voice Artists
+    "priya":     {"openai": "coral",   "formant": 1.00, "eq": "equalizer=f=3400:t=q:w=1.2:g=2.0", "prompt": "Warm, friendly, natural young Indian woman speaking warmly."},
+    "kavya":     {"openai": "nova",    "formant": 1.04, "eq": "equalizer=f=280:t=q:w=1.3:g=1.8,lowpass=f=9500", "prompt": "Soft, expressive young female storyteller with lyrical emotion."},
+    "meera":     {"openai": "sage",    "formant": 0.95, "eq": "equalizer=f=210:t=q:w=1.2:g=2.5,equalizer=f=2800:t=q:w=1.2:g=1.5", "prompt": "Graceful, dignified female audiobook narrator with clear steady pace."},
+    "anjali":    {"openai": "shimmer", "formant": 1.08, "eq": "equalizer=f=3800:t=q:w=1.1:g=2.8,acompressor=threshold=-18dB:ratio=3", "prompt": "Lively, sparkling young Indian radio host with joyful energy."},
+    "neha":      {"openai": "coral",   "formant": 0.96, "eq": "equalizer=f=3000:t=q:w=1.2:g=2.8,acompressor=threshold=-17dB:ratio=3.2", "prompt": "Confident, crisp female broadcast presenter with sharp delivery."},
+    "diya":      {"openai": "shimmer", "formant": 1.09, "eq": "equalizer=f=4000:t=q:w=1.1:g=2.6", "prompt": "Bright, cheerful commercial ad voice with friendly sparkle."},
+    "radha":     {"openai": "sage",    "formant": 0.92, "eq": "equalizer=f=200:t=q:w=1.2:g=2.8,lowpass=f=8200", "prompt": "Serene, gentle, calm meditation & spiritual voice with soothing slow rhythm."},
+    "sonal":     {"openai": "coral",   "formant": 0.90, "eq": "equalizer=f=185:t=q:w=1.1:g=3.2,equalizer=f=2800:t=q:w=1.2:g=2.2", "prompt": "Powerful, inspiring, confident female motivational speaker."},
+    "nisha":     {"openai": "ballad",  "formant": 0.88, "eq": "equalizer=f=175:t=q:w=1.1:g=3.8,lowpass=f=8800", "prompt": "Deep, intense, dramatic female voice with mysterious emotional depth."},
+    "pooja":     {"openai": "nova",    "formant": 1.02, "eq": "equalizer=f=3100:t=q:w=1.2:g=2.8,acompressor=threshold=-17dB:ratio=3.2", "prompt": "Sharp, articulate female TV news anchor delivering crisp headlines."},
+    "savita":    {"openai": "sage",    "formant": 0.85, "eq": "equalizer=f=160:t=q:w=1.1:g=4.0,lowpass=f=7600", "prompt": "Elderly, warm, wise Indian grandmother telling timeless stories slowly."},
+    "riya":      {"openai": "shimmer", "formant": 1.15, "eq": "highpass=f=150,equalizer=f=3900:t=q:w=1.2:g=2.5", "prompt": "Playful, bright, high-energy teenage girl voice."},
+    "sunita":    {"openai": "coral",   "formant": 0.97, "eq": "equalizer=f=2900:t=q:w=1.2:g=2.2", "prompt": "Balanced, warm, professional female broadcast announcer."},
+    "kiran":     {"openai": "sage",    "formant": 0.94, "eq": "equalizer=f=2700:t=q:w=1.2:g=2.6,acompressor=threshold=-17dB:ratio=3", "prompt": "Composed, serious female news presenter with clear diction."},
+    "tanya":     {"openai": "nova",    "formant": 1.06, "eq": "equalizer=f=3500:t=q:w=1.2:g=2.2", "prompt": "Casual, bubbly, friendly young woman speaking like a close friend."},
+    "aarti":     {"openai": "sage",    "formant": 0.93, "eq": "equalizer=f=220:t=q:w=1.2:g=2.5,lowpass=f=8800", "prompt": "Deeply expressive, warm adult female literary narrator."},
+    "bhavna":    {"openai": "coral",   "formant": 0.99, "eq": "equalizer=f=260:t=q:w=1.2:g=1.6,equalizer=f=3000:t=q:w=1.2:g=1.6", "prompt": "Intimate, thoughtful female podcast host with natural conversational rhythm."},
+}
+
+
+def apply_timbre_ffmpeg(path: str, formant_ratio: float, eq_chain: str, target_ext: str = "mp3") -> bool:
+    """Apply real acoustic formant + EQ character shaping via ffmpeg without changing tempo."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return False
+    ratio = max(0.76, min(1.22, float(formant_ratio or 1.0)))
+    filters = []
+    if abs(ratio - 1.0) >= 0.02:
+        # Pitch+formant shift while preserving natural speaking duration
+        tempo = max(0.5, min(2.0, 1.0 / ratio))
+        filters.append(f"asetrate=24000*{ratio:.3f},aresample=24000,atempo={tempo:.3f}")
+    if eq_chain:
+        filters.append(eq_chain)
+    if not filters:
+        return False
+    tmp_out = f"{path}.timbre.{target_ext}"
+    try:
+        subprocess.run(
+            [ffmpeg, "-y", "-i", path, "-ar", "24000", "-ac", "1", "-af", ",".join(filters), tmp_out],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=60,
+        )
+        if os.path.exists(tmp_out) and os.path.getsize(tmp_out) > 256:
+            os.replace(tmp_out, path)
+            return True
+    except Exception:
+        if os.path.exists(tmp_out):
+            try:
+                os.remove(tmp_out)
+            except OSError:
+                pass
+    return False
+
+
+def _synth_openai(text: str, voice_id: str, emo: dict, intensity: float, speed: float, personality: str, out_path: str, fmt: str) -> None:
+    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    model = os.environ.get("OPENAI_TTS_MODEL", "gpt-4o-mini-tts").strip() or "gpt-4o-mini-tts"
+    voice = voice_id if voice_id in OPENAI_VOICES else "alloy"
+    out_fmt = "wav" if fmt == "wav" else "mp3"
+    instructions = f"{emo['openai_instruction']} Intensity: {int(intensity * 100)}%."
     if personality:
-        instructions += f" Character style: {personality[:120]}"
+        instructions += f" Character style: {personality[:180]}"
 
     payload: dict = {
         "model": model,
@@ -1694,7 +1780,7 @@ def _synth_openai(text: str, voice_id: str, emo: dict, intensity: float, speed: 
         f.write(audio)
 
 
-def _synth_edgetts(text: str, lang: str, voice_id: str, gender_hint: str, emo: dict, intensity: float, pitch: float, speed: float, volume: float, out_path: str) -> None:
+def _synth_edgetts(text: str, lang: str, voice_id: str, gender_hint: str, emo: dict, intensity: float, pitch: float, speed: float, volume: float, out_path: str, artist_profile: dict | None = None) -> None:
     if edge_tts is None:
         raise ProviderNotConfiguredError("edge-tts is not installed on the server")
     voices = EDGE_VOICE_MAP.get(lang, EDGE_VOICE_MAP["hi-IN"])
@@ -1705,7 +1791,10 @@ def _synth_edgetts(text: str, lang: str, voice_id: str, gender_hint: str, emo: d
 
     eff = max(0.3, min(1.3, intensity))
     rate_pct = max(-50, min(100, int(round((speed - 1.0) * 100 + emo["edge_rate_delta"] * eff))))
-    pitch_hz = max(-50, min(50, int(round((pitch - 1.0) * 40 + emo["edge_pitch_delta"] * eff))))
+    # Keep edge-tts base pitch moderate when ffmpeg formant shaping runs, so there's zero double-shift chipmunk/monster distortion
+    use_ffmpeg_timbre = bool(artist_profile and shutil.which("ffmpeg"))
+    pitch_mult = 15 if use_ffmpeg_timbre else 45
+    pitch_hz = max(-50, min(50, int(round((pitch - 1.0) * pitch_mult + emo["edge_pitch_delta"] * eff))))
     vol_pct = max(-50, min(50, int(round((volume - 1.0) * 40 + emo["edge_vol_delta"] * eff))))
 
     async def _run():
@@ -1719,6 +1808,8 @@ def _synth_edgetts(text: str, lang: str, voice_id: str, gender_hint: str, emo: d
         await comm.save(out_path)
 
     asyncio.run(_run())
+    if artist_profile:
+        apply_timbre_ffmpeg(out_path, artist_profile.get("formant", 1.0), artist_profile.get("eq", ""), "mp3")
 
 
 def synthesize_line(req: dict, profile_store: ProfileStore, cache_dir: str | None = None) -> dict:
@@ -1735,8 +1826,13 @@ def synthesize_line(req: dict, profile_store: ProfileStore, cache_dir: str | Non
     lang = str(req.get("lang") or "hi-IN").strip()
     profile_id = str(req.get("profile_id") or "").strip()
     voice_id = str(req.get("voice_id") or "").strip()
+    artist_id = str(req.get("artist_id") or "").strip().lower()
+    artist_profile = ARTIST_PROFILES.get(artist_id)
     gender_hint = "female" if str(req.get("gender_hint", "")).lower() == "female" else "male"
     personality = str(req.get("personality") or "").strip()
+    if artist_profile:
+        if not personality and artist_profile.get("prompt"):
+            personality = artist_profile["prompt"]
     requested_provider = str(req.get("provider") or "auto").strip().lower()
     force_regen = bool(req.get("force", False))
 
@@ -1762,12 +1858,14 @@ def synthesize_line(req: dict, profile_store: ProfileStore, cache_dir: str | Non
     target_fmt = "wav" if str(req.get("format") or "mp3").lower() == "wav" else "mp3"
 
     provider = _pick_real_tts_provider(requested_provider, has_eleven_voice=bool(voice_id))
+    if provider == "openai" and artist_profile and not voice_id and artist_profile.get("openai"):
+        voice_id = artist_profile["openai"]
     ext = "wav" if (provider == "openai" and target_fmt == "wav") else "mp3"
 
     key_payload = {
         "t": text, "e": emotion_id, "i": intensity, "p": pitch, "s": speed,
         "x": expr, "v": volume, "vid": voice_id, "pr": provider, "l": lang,
-        "g": gender_hint, "pers": personality, "ext": ext,
+        "g": gender_hint, "pers": personality, "aid": artist_id, "ext": ext,
     }
     digest = hashlib.sha256(json.dumps(key_payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:20]
     clip_id = f"{digest}.{ext}"
@@ -1784,7 +1882,7 @@ def synthesize_line(req: dict, profile_store: ProfileStore, cache_dir: str | Non
             elif provider == "openai":
                 _synth_openai(text, voice_id, emo, intensity, speed, personality, tmp_path, ext)
             else:
-                _synth_edgetts(text, lang, voice_id, gender_hint, emo, intensity, pitch, speed, volume, tmp_path)
+                _synth_edgetts(text, lang, voice_id, gender_hint, emo, intensity, pitch, speed, volume, tmp_path, artist_profile=artist_profile)
             os.replace(tmp_path, out_path)
             prune_audio_cache(out_dir)
         finally:
@@ -1799,6 +1897,8 @@ def synthesize_line(req: dict, profile_store: ProfileStore, cache_dir: str | Non
         "audio_url": f"/api/audio/{clip_id}",
         "format": ext,
         "provider_used": provider,
+        "artist_id": artist_id,
+        "timbre_shaped": bool(provider == "edgetts" and artist_profile and shutil.which("ffmpeg")),
         "emotion": emotion_id,
         "intensity": intensity,
         "cached": cached,

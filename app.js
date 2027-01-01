@@ -387,10 +387,10 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     const match = findVoicesForLang(langObj);
     const list = match.exact.length ? match.exact : match.fallback;
     if (!list.length) return null;
-    const fRe = /(swara|aarohi|neerja|lekha|pallavi|shruti|dhwani|sapna|sobhana|tanishaa|female|woman|gul|zira|samantha|heera|kalpana)/i;
-    const mRe = /(madhur|manohar|prabhat|rishi|valluvar|mohan|niranjan|gagan|midhun|bashkar|male|man|salman|david|ravi|hemant)/i;
-    const pool = ch.genderHint === 'female' ? list.filter((v) => fRe.test(v.name))
-      : (ch.genderHint === 'male' ? list.filter((v) => mRe.test(v.name)) : list);
+    const fRe = /(swara|aarohi|neerja|lekha|pallavi|shruti|dhwani|sapna|sobhana|tanishaa|female|woman|gul|zira|samantha|heera|kalpana|ananya|kavya|priya|aditi|hie)/i;
+    const mRe = /(madhur|manohar|prabhat|rishi|valluvar|mohan|niranjan|gagan|midhun|bashkar|male|man|salman|david|ravi|hemant|hid|kunal|arjun)/i;
+    const pool = ch.genderHint === 'female' ? list.filter((v) => fRe.test(`${v.name} ${v.voiceURI}`))
+      : (ch.genderHint === 'male' ? list.filter((v) => mRe.test(`${v.name} ${v.voiceURI}`)) : list);
     const usable = pool.length ? pool : list;
     const idx = Math.max(0, CHARACTERS.findIndex((c) => c.id === ch.id));
     return usable[idx % usable.length];
@@ -416,25 +416,74 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     const wave = Math.sin((idx + 1) * 1.67 + ((ch?.id?.charCodeAt(0) || 1) * 0.3));
     const qBoost = /\?/.test(text || '') ? 0.06 : 0;
     const eBoost = /!/.test(text || '') ? 0.04 : 0;
-    const rate = clamp((ch?.rate || 1) + wave * cad.rateJit + eBoost * 0.4, 0.65, 1.45);
-    const pitch = clamp((ch?.pitch || 1) + wave * cad.pitchJit + qBoost + eBoost * 0.5, 0.55, 1.65);
+    const rate = clamp((ch?.rate || 1) + wave * cad.rateJit + eBoost * 0.4, 0.62, 1.50);
+    const pitch = clamp((ch?.pitch || 1) + wave * cad.pitchJit + qBoost + eBoost * 0.5, 0.50, 1.70);
     return { rate, pitch, pauseMult: cad.pauseMult };
   }
 
-  function playArtistPromo(ch) {
+  async function playArtistPromo(ch) {
     if (!ch) return;
     state.stopReq = false;
-    if (!state.voices.length && 'speechSynthesis' in window) {
-      state.voices = window.speechSynthesis.getVoices() || [];
+    if (state.currentAudio) {
+      try { state.currentAudio.pause(); } catch {}
+      state.currentAudio = null;
     }
     const langObj = getLang(state.langCode);
-    const voice = pickVoiceForArtist(ch);
     const nm = window.SWARVAANI_I18N.getCharName(ch, state.langCode);
     const styleLbl = ch.isClone ? (`★ ${ch.f0Hz ? ch.f0Hz + ' Hz' : t('cloneClonedBadge', 'Clone')}`) : window.SWARVAANI_I18N.getStyleName(ch.style, state.langCode);
     const line = ch.isClone
       ? (window.SWARVAANI_I18N.getPack(state.langCode).castPreview ? window.SWARVAANI_I18N.getPack(state.langCode).castPreview(nm) : nm)
       : window.SWARVAANI_I18N.getArtistPromoLine(ch, state.langCode);
     const hum = humanizeProsody(ch, line, 0);
+
+    // If a real backend server provider is active (edgetts / openai / elevenlabs),
+    // play the real artist-shaped neural audio (with ffmpeg formant/EQ or distinct OpenAI/ElevenLabs voices)!
+    if (state.apiConfig && state.apiConfig.provider && state.apiConfig.provider !== 'browser') {
+      const base = (state.apiConfig.serverUrl || (window.SWARVAANI_CONFIG && window.SWARVAANI_CONFIG.defaultBackendUrl) || 'http://localhost:8000').replace(/\/+$/, '');
+      const hdrs = { 'Content-Type': 'application/json' };
+      if (state.apiConfig.key) hdrs['X-API-Key'] = state.apiConfig.key;
+      const tok = window.SWARVAANI_AUTH && window.SWARVAANI_AUTH.getToken ? window.SWARVAANI_AUTH.getToken() : '';
+      if (tok) hdrs['X-Session-Token'] = tok;
+      if (els.playerStatus) els.playerStatus.textContent = `${nm} (AI)…`;
+      try {
+        const res = await fetch(`${base}/api/synthesize-line`, {
+          method: 'POST',
+          headers: hdrs,
+          body: JSON.stringify({
+            text: line,
+            artist_id: ch.isClone ? '' : ch.id,
+            voice_id: ch.clonedVoiceId || '',
+            provider: state.apiConfig.provider,
+            lang: langObj.code,
+            gender_hint: ch.genderHint || 'male',
+            emotion: ch.style === 'narration' || ch.style === 'documentary' ? 'serious' : (ch.style === 'calm' ? 'emotional' : 'normal_conversation'),
+            pitch: hum.pitch,
+            speed: hum.rate,
+            volume: ch.volume || 1.0,
+            format: 'mp3'
+          })
+        });
+        const meta = await res.json().catch(() => ({}));
+        if (res.ok && meta.audio_url) {
+          const audio = new Audio(`${base}${meta.audio_url}`);
+          state.currentAudio = audio;
+          if (els.activeEmotionLabel) els.activeEmotionLabel.textContent = `${nm} · ${styleLbl} · ${meta.provider_used}${meta.timbre_shaped ? ' + FFmpeg Timbre' : ''}`;
+          if (els.playerStatus) els.playerStatus.textContent = `${nm} 🔊`;
+          audio.onended = () => { if (els.playerStatus) els.playerStatus.textContent = t('statusReady'); };
+          await audio.play();
+          return;
+        }
+        toast(meta.error || 'Backend unavailable — using browser voice preview');
+      } catch {
+        toast('Backend offline — using browser voice preview');
+      }
+    }
+
+    // Honest ₹0 browser voice fallback
+    if (!state.voices.length && 'speechSynthesis' in window) {
+      state.voices = window.speechSynthesis.getVoices() || [];
+    }
+    const voice = pickVoiceForArtist(ch);
     if (voice && els.voiceSelect) {
       els.voiceSelect.value = voice.voiceURI;
       state.selectedVoiceURI = voice.voiceURI;
@@ -1299,6 +1348,16 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       return catOk && (!q || nm.includes(q) || c.nameEn.toLowerCase().includes(q) || st.includes(q) || (c.style || '').includes(q));
     });
     els.charGrid.innerHTML = '';
+    if (!state.apiConfig || state.apiConfig.provider === 'browser') {
+      const banner = document.createElement('div');
+      banner.className = 'voice-notice';
+      banner.style.cssText = 'grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; border-color:var(--primary); background:var(--primary-soft); color:var(--text); padding:0.7rem 0.9rem; border-radius:var(--radius-sm);';
+      banner.innerHTML = `<span style="font-size:0.82rem;"><strong>⚠ अभी सभी किरदार एक जैसे क्यों लग रहे हैं?</strong> आप <code>₹0 Browser Mode</code> में हैं — मोबाइल/ब्राउज़र में अक्सर सिर्फ़ 1–2 सिस्टम आवाज़ें होती हैं। <strong>गंभीर, भारी, रेडियो व अलग-अलग 34 असली आवाज़ें</strong> सुनने के लिए Render पर बैकएंड जोड़कर यहाँ कनेक्ट करें (OpenAI 11 आवाज़ें / Edge-TTS + FFmpeg Formant EQ / ElevenLabs)।</span><button type="button" class="btn-primary" style="font-size:0.76rem; padding:0.35rem 0.7rem;" data-open-backend>बैकएंड जोड़ें</button>`;
+      banner.querySelector('[data-open-backend]').addEventListener('click', () => {
+        if (els.openExportBtn) els.openExportBtn.click();
+      });
+      els.charGrid.appendChild(banner);
+    }
     list.forEach((ch) => {
       const card = document.createElement('div');
       card.className = `item-card${ch.id === state.charId ? ' selected' : ''}`;
@@ -1651,58 +1710,46 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       let outBlob = null;
       let ext = targetFmt;
 
-      if (state.apiConfig.provider === 'edgetts') {
-        const base = (state.apiConfig.serverUrl || (window.SWARVAANI_CONFIG && window.SWARVAANI_CONFIG.defaultBackendUrl) || 'http://localhost:8000').replace(/\/+$/, '');
-        const plain = els.scriptInput.value.replace(/\[[^\]]+\]/g, ' ').trim();
-        const hdrs = { 'Content-Type': 'application/json' };
-        if (state.apiConfig.key) hdrs['X-API-Key'] = state.apiConfig.key;
-        const res = await fetch(`${base}/tts`, {
-          method: 'POST',
-          headers: hdrs,
-          body: JSON.stringify({
-            text: plain,
-            lang: state.langCode,
-            format: targetFmt,
-            rate: parseFloat(els.rateSlider.value) || 1,
-            pitch: parseFloat(els.pitchSlider.value) || 1
-          })
-        });
-        if (!res.ok) {
-          const errJson = await res.json().catch(() => ({}));
-          throw new Error(errJson.error || `edge-tts HTTP ${res.status}`);
-        }
-        outBlob = await res.blob();
-        const ct = res.headers.get('Content-Type') || '';
-        if (targetFmt === 'wav' && !ct.includes('wav')) {
-          outBlob = await convertBlobToWav(outBlob);
-        }
-        ext = ct.includes('wav') || targetFmt === 'wav' ? 'wav' : (ct.includes('ogg') ? 'ogg' : (ct.includes('mp4') ? 'm4a' : (ct.includes('webm') ? 'webm' : 'mp3')));
+      // Secure backend proxy — third-party API keys (ELEVENLABS_API_KEY / OPENAI_API_KEY) live strictly on the server!
+      // All backend providers (edgetts with ffmpeg formant/EQ, openai 11 voices, elevenlabs) receive artist_id & gender_hint.
+      const base = (state.apiConfig.serverUrl || (window.SWARVAANI_CONFIG && window.SWARVAANI_CONFIG.defaultBackendUrl) || 'http://localhost:8000').replace(/\/+$/, '');
+      const hdrs = { 'Content-Type': 'application/json' };
+      if (state.apiConfig.key) hdrs['X-API-Key'] = state.apiConfig.key;
+      const tok = window.SWARVAANI_AUTH && window.SWARVAANI_AUTH.getToken ? window.SWARVAANI_AUTH.getToken() : '';
+      if (tok) hdrs['X-Session-Token'] = tok;
+      const plain = els.scriptInput.value.replace(/\[[^\]]+\]/g, ' ').trim();
+      const activeCh = typeof getChar === 'function' ? getChar(state.charId) : CHARACTERS.find((c) => c.id === state.charId);
+      const emoHint = activeCh && (activeCh.style === 'narration' || activeCh.style === 'documentary') ? 'serious'
+        : (activeCh && activeCh.style === 'calm' ? 'emotional' : 'normal_conversation');
+      const res = await fetch(`${base}/api/synthesize-line`, {
+        method: 'POST',
+        headers: hdrs,
+        body: JSON.stringify({
+          text: plain,
+          artist_id: (activeCh && !activeCh.isClone) ? activeCh.id : '',
+          gender_hint: (activeCh && activeCh.genderHint) || 'male',
+          provider: state.apiConfig.provider,
+          voice_id: (activeCh && activeCh.clonedVoiceId) || state.apiConfig.voiceId || '',
+          lang: state.langCode,
+          emotion: emoHint,
+          format: targetFmt === 'wav' ? 'wav' : 'mp3',
+          speed: parseFloat(els.rateSlider.value) || 1,
+          pitch: parseFloat(els.pitchSlider.value) || 1,
+          volume: parseFloat(els.volumeSlider.value) || 1
+        })
+      });
+      const meta = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(meta.error || `Backend HTTP ${res.status}`);
+      const audioHdrs = {};
+      if (state.apiConfig.key) audioHdrs['X-API-Key'] = state.apiConfig.key;
+      if (tok) audioHdrs['X-Session-Token'] = tok;
+      const audioRes = await fetch(`${base}${meta.audio_url}`, { headers: audioHdrs });
+      if (!audioRes.ok) throw new Error(`Audio fetch HTTP ${audioRes.status}`);
+      outBlob = await audioRes.blob();
+      if (targetFmt === 'wav' && meta.format !== 'wav' && typeof convertBlobToWav === 'function') {
+        outBlob = await convertBlobToWav(outBlob);
+        ext = 'wav';
       } else {
-        // Secure backend proxy — third-party API keys (ELEVENLABS_API_KEY / OPENAI_API_KEY) live strictly on the server!
-        const base = (state.apiConfig.serverUrl || (window.SWARVAANI_CONFIG && window.SWARVAANI_CONFIG.defaultBackendUrl) || 'http://localhost:8000').replace(/\/+$/, '');
-        const hdrs = { 'Content-Type': 'application/json' };
-        if (state.apiConfig.key) hdrs['X-API-Key'] = state.apiConfig.key;
-        const plain = els.scriptInput.value.replace(/\[[^\]]+\]/g, ' ').trim();
-        const res = await fetch(`${base}/api/synthesize-line`, {
-          method: 'POST',
-          headers: hdrs,
-          body: JSON.stringify({
-            text: plain,
-            provider: state.apiConfig.provider,
-            voice_id: state.apiConfig.voiceId || '',
-            lang: state.langCode,
-            emotion: 'normal_conversation',
-            format: targetFmt === 'wav' ? 'wav' : 'mp3',
-            speed: parseFloat(els.rateSlider.value) || 1,
-            pitch: parseFloat(els.pitchSlider.value) || 1,
-            volume: parseFloat(els.volumeSlider.value) || 1
-          })
-        });
-        const meta = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(meta.error || `Backend HTTP ${res.status}`);
-        const audioRes = await fetch(`${base}${meta.audio_url}`, { headers: state.apiConfig.key ? { 'X-API-Key': state.apiConfig.key } : {} });
-        if (!audioRes.ok) throw new Error(`Audio fetch HTTP ${audioRes.status}`);
-        outBlob = await audioRes.blob();
         ext = meta.format || (targetFmt === 'wav' ? 'wav' : 'mp3');
       }
 
