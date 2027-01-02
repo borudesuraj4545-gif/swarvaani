@@ -1614,10 +1614,15 @@ def _pick_real_tts_provider(requested: str, has_eleven_voice: bool = False) -> s
     )
 
 
-def _synth_elevenlabs(text: str, voice_id: str, emo: dict, intensity: float, speed: float, expr: float, out_path: str) -> None:
+def _synth_elevenlabs(text: str, voice_id: str, emo: dict, intensity: float, speed: float, expr: float, out_path: str, gender_hint: str = "female") -> None:
     api_key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
     model_id = os.environ.get("ELEVENLABS_MODEL", "eleven_multilingual_v2").strip() or "eleven_multilingual_v2"
-    vid = (voice_id or os.environ.get("ELEVENLABS_DEFAULT_VOICE_ID", "")).strip() or "21m00Tcm4TlvDq8ikWAM"
+    if voice_id:
+        vid = voice_id.strip()
+    elif gender_hint == "male":
+        vid = os.environ.get("ELEVENLABS_DEFAULT_MALE_VOICE_ID", "").strip() or os.environ.get("ELEVENLABS_DEFAULT_VOICE_ID", "").strip() or "pNInz6obpgDQGcFmaJgB"
+    else:
+        vid = os.environ.get("ELEVENLABS_DEFAULT_FEMALE_VOICE_ID", "").strip() or os.environ.get("ELEVENLABS_DEFAULT_VOICE_ID", "").strip() or "21m00Tcm4TlvDq8ikWAM"
 
     base_vs = dict(emo["eleven_settings"])
     # Modulate expressiveness & stability gently by intensity + character emotional_expression
@@ -1880,7 +1885,7 @@ def synthesize_line(req: dict, profile_store: ProfileStore, cache_dir: str | Non
         tmp_path = f"{out_path}.tmp"
         try:
             if provider == "elevenlabs":
-                _synth_elevenlabs(text, voice_id, emo, intensity, speed, expr, tmp_path)
+                _synth_elevenlabs(text, voice_id, emo, intensity, speed, expr, tmp_path, gender_hint=gender_hint)
             elif provider == "openai":
                 _synth_openai(text, voice_id, emo, intensity, speed, personality, tmp_path, ext)
             else:

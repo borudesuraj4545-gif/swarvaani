@@ -5,5 +5,5 @@
  */
 window.SWARVAANI_CONFIG = {
   defaultBackendUrl: 'https://swarvaani.onrender.com',
-  defaultProvider: 'edgetts'
+  defaultProvider: 'auto'
 };

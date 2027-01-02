@@ -162,8 +162,12 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       const defProv = cfg.defaultProvider || 'browser';
       const defUrl = cfg.defaultBackendUrl || '';
       const saved = loadJSON(STORAGE.api, null);
-      if (!saved || (saved.provider === 'browser' && !saved.manualBrowser && !saved.serverUrl && !saved.key && defProv !== 'browser' && /^https?:\/\//i.test(defUrl) && !/localhost|127\.0\.0\.1/i.test(defUrl))) {
+      const isLiveDef = defProv !== 'browser' && /^https?:\/\//i.test(defUrl) && !/localhost|127\.0\.0\.1/i.test(defUrl);
+      if (!saved) {
         return { provider: defProv, key: '', voiceId: '', serverUrl: defUrl };
+      }
+      if (isLiveDef && !saved.manualBrowser && !saved.manualProvider && !saved.key && (saved.provider === 'browser' || saved.provider === 'edgetts')) {
+        return { provider: defProv, key: '', voiceId: saved.voiceId || '', serverUrl: saved.serverUrl || defUrl };
       }
       return saved;
     })(),
@@ -1704,7 +1708,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
       return;
     }
 
-    if (state.apiConfig.provider === 'edgetts' || (state.apiConfig.provider !== 'browser' && state.apiConfig.key)) {
+    if (state.apiConfig.provider === 'auto' || state.apiConfig.provider === 'edgetts' || (state.apiConfig.provider !== 'browser' && state.apiConfig.key)) {
       return playCustomAPI();
     }
 
@@ -2943,7 +2947,10 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
 
   function updateEngineBadge() {
     const p = state.apiConfig.provider;
-    if (p === 'edgetts') {
+    if (p === 'auto') {
+      els.engineBadge.className = 'engine-badge api';
+      els.engineBadge.textContent = state._liveTtsName || 'Auto AI (Render)';
+    } else if (p === 'edgetts') {
       els.engineBadge.className = 'engine-badge api';
       els.engineBadge.textContent = t('engineEdgeBadge');
     } else if (p !== 'browser' && state.apiConfig.key) {
@@ -2955,11 +2962,25 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     }
   }
 
+  function refreshLiveBackendBadge() {
+    if (!state.apiConfig || state.apiConfig.provider !== 'auto') return;
+    const base = (state.apiConfig.serverUrl || (window.SWARVAANI_CONFIG && window.SWARVAANI_CONFIG.defaultBackendUrl) || '').replace(/\/+$/, '');
+    if (!base) return;
+    fetch(`${base}/health`).then((r) => r.ok ? r.json() : null).then((h) => {
+      if (!h || !h.capabilities) return;
+      const pref = h.capabilities.preferred_tts;
+      state._liveTtsName = pref === 'elevenlabs' ? '◆ ElevenLabs AI (Live)'
+        : (pref === 'openai' ? '◆ OpenAI AI (Live)'
+          : (pref === 'edgetts' ? '◆ Render AI (Edge-TTS)' : 'Auto AI (Render)'));
+      updateEngineBadge();
+    }).catch(() => {});
+  }
+
   function syncApiFields() {
     const v = els.apiProvider.value;
     const isApi = v === 'openai' || v === 'elevenlabs';
-    if (els.serverUrlWrap) els.serverUrlWrap.style.display = v === 'edgetts' ? 'block' : 'none';
-    els.apiKeyWrap.style.display = (isApi || v === 'edgetts') ? 'block' : 'none';
+    if (els.serverUrlWrap) els.serverUrlWrap.style.display = (v === 'auto' || v === 'edgetts') ? 'block' : 'none';
+    els.apiKeyWrap.style.display = (isApi || v === 'auto' || v === 'edgetts') ? 'block' : 'none';
     els.apiVoiceWrap.style.display = isApi ? 'block' : 'none';
   }
 
@@ -3176,13 +3197,13 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     els.closeExportBtn.addEventListener('click', () => els.exportModal.classList.remove('open'));
     els.exportModal.addEventListener('click', (e) => { if (e.target === els.exportModal) els.exportModal.classList.remove('open'); });
     els.apiProvider.addEventListener('change', syncApiFields);
-    els.btnUseBrowserEngine.addEventListener('click', () => { state.apiConfig = { provider: 'browser', key: '', voiceId: '', serverUrl: '', manualBrowser: true }; saveJSON(STORAGE.api, state.apiConfig); updateEngineBadge(); els.exportModal.classList.remove('open'); toast(t('toastReset')); });
+    els.btnUseBrowserEngine.addEventListener('click', () => { state.apiConfig = { provider: 'browser', key: '', voiceId: '', serverUrl: '', manualBrowser: true, manualProvider: true }; saveJSON(STORAGE.api, state.apiConfig); updateEngineBadge(); els.exportModal.classList.remove('open'); toast(t('toastReset')); });
     els.btnSaveApi.addEventListener('click', () => {
       const p = els.apiProvider.value, k = els.apiKeyInput.value.trim(), v = els.apiVoiceId.value.trim();
       const sUrl = els.serverUrlInput ? els.serverUrlInput.value.trim() : defSrv();
-      state.apiConfig = { provider: p, key: k, voiceId: v, serverUrl: sUrl, manualBrowser: p === 'browser' }; saveJSON(STORAGE.api, state.apiConfig); updateEngineBadge(); els.exportModal.classList.remove('open'); toast(t('toastSaved'));
+      state.apiConfig = { provider: p, key: k, voiceId: v, serverUrl: sUrl, manualBrowser: p === 'browser', manualProvider: true }; saveJSON(STORAGE.api, state.apiConfig); state._liveTtsName = ''; updateEngineBadge(); refreshLiveBackendBadge(); els.exportModal.classList.remove('open'); toast(t('toastSaved'));
     });
-    els.btnClearApi.addEventListener('click', () => { state.apiConfig = { provider: 'browser', key: '', voiceId: '', serverUrl: '', manualBrowser: true }; saveJSON(STORAGE.api, state.apiConfig); els.apiProvider.value = 'browser'; els.apiKeyInput.value = ''; els.apiVoiceId.value = ''; syncApiFields(); updateEngineBadge(); toast(t('toastReset')); });
+    els.btnClearApi.addEventListener('click', () => { state.apiConfig = { provider: 'browser', key: '', voiceId: '', serverUrl: '', manualBrowser: true, manualProvider: true }; saveJSON(STORAGE.api, state.apiConfig); els.apiProvider.value = 'browser'; els.apiKeyInput.value = ''; els.apiVoiceId.value = ''; syncApiFields(); updateEngineBadge(); toast(t('toastReset')); });
     els.btnRecordTab.addEventListener('click', recordTabAudio);
 
     document.addEventListener('keydown', (e) => {
@@ -3217,6 +3238,7 @@ Neha: Yes! All 34 voice artists now adjust tone and pauses automatically from na
     applyLanguageUI(state.langCode);
     syncRhythmButtons();
     updateEngineBadge();
+    refreshLiveBackendBadge();
     loadCloneScript(state.langCode, false);
 
     // Default to rich 4-character multi-voice drama!
